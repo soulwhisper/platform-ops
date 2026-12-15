@@ -1,0 +1,104 @@
+---
+- name: Check cluster inputs
+  ansible.builtin.import_playbook: inventory-check.yaml
+
+- name: Check every server before making changes
+  hosts: rke2_servers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Gather host facts with elevated privileges
+      ansible.builtin.setup:
+
+    - name: Require a compatible Linux VM and a locally assigned node IP
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.system == 'Linux'
+          - ansible_facts.service_mgr == 'systemd'
+          - ansible_facts.kernel is version('5.10', '>=')
+          - ansible_facts.architecture in rke2_architectures
+          - ansible_facts.user_uid == 0
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - not (rke2_prepare_os | default(true)) or ansible_facts.distribution == 'Ubuntu'
+          - rke2_prepare_os | default(true) or ansible_facts.swaptotal_mb == 0
+        fail_msg: Check sudo, node IP, architecture and the OS preparation requirements in docs/deployment/rke2.md.
+
+    - name: Detect SELinux independently of Python bindings
+      ansible.builtin.stat:
+        path: /sys/fs/selinux/enforce
+        get_checksum: false
+      register: rke2_selinux
+
+    - name: Refuse an enforcing host without RKE2 policy support
+      ansible.builtin.command: cat /sys/fs/selinux/enforce
+      register: rke2_enforcement
+      changed_when: false
+      failed_when: rke2_enforcement.rc != 0 or rke2_enforcement.stdout != '0'
+      when: rke2_selinux.stat.exists
+
+    - name: Reject VM clones with a shared machine identity
+      ansible.builtin.assert:
+        that:
+          - groups['rke2_servers'] | map('extract', hostvars, ['ansible_facts', 'machine_id']) | unique | length == 3
+        fail_msg: Provision each VM with a unique /etc/machine-id.
+      run_once: true
+
+    - name: Look for an installed RKE2 binary
+      ansible.builtin.stat:
+        path: /usr/local/bin/rke2
+        get_checksum: false
+      register: rke2_binary
+
+    - name: Refuse implicit upgrades or downgrades
+      ansible.builtin.command: /usr/local/bin/rke2 --version
+      register: rke2_installed
+      changed_when: false
+      failed_when: rke2_installed.rc != 0 or rke2_version not in rke2_installed.stdout.split()
+      when: rke2_binary.stat.exists
+
+    - name: Check for an installed server unit
+      ansible.builtin.stat:
+        path: /usr/local/lib/systemd/system/rke2-server.service
+      register: rke2_unit
+
+    - name: Check for initialized etcd data
+      ansible.builtin.stat:
+        path: /var/lib/rancher/rke2/server/db/etcd/member
+      register: rke2_member
+
+    - name: Check for an existing server configuration
+      ansible.builtin.stat:
+        path: /etc/rancher/rke2/config.yaml
+      register: rke2_config
+
+    - name: Identify the cluster of existing members without transferring tokens
+      ansible.builtin.stat:
+        path: /var/lib/rancher/rke2/server/token
+        follow: true
+        checksum_algorithm: sha256
+      register: rke2_existing_token
+      no_log: true
+      when: rke2_member.stat.exists
+
+    - name: Refuse a new seed beside existing members or an unmanaged datastore
+      ansible.builtin.assert:
+        that:
+          - hostvars[rke2_seed].rke2_member.stat.exists
+          - rke2_config.stat.exists
+          - rke2_binary.stat.exists
+          - rke2_existing_token.stat.exists
+          - rke2_existing_token.stat.checksum == hostvars[rke2_seed].rke2_existing_token.stat.checksum
+        fail_msg: Existing etcd data requires the original seed, token, binary and configuration. Investigate before recovery.
+      no_log: true
+      when: rke2_member.stat.exists
+
+    - name: Refuse to overwrite different server settings
+      ansible.builtin.template:
+        src: config.yaml.j2
+        dest: /etc/rancher/rke2/config.yaml
+      check_mode: true
+      diff: false
+      register: rke2_config_preview
+      failed_when: rke2_config_preview is changed or rke2_config_preview is failed
+      when: rke2_config.stat.exists

@@ -1,0 +1,12 @@
+---
+rke2_version: v1.37.3+rke2r1
+rke2_architectures:
+  x86_64: amd64
+  aarch64: arm64
+rke2_sha256:
+  amd64: 500f3c7721f56b9a7765de6936995138e230022b94dee3b52fd2bec5eaa4eb51
+  arm64: 35d46007bdcffe84a8ecfacce02cf15a133e91a594951168065c248fbe7ed460
+
+rke2_seed: "{{ groups['rke2_servers'] | first }}"
+rke2_address: "{{ rke2_endpoint | default(hostvars[rke2_seed].ansible_host) }}"
+rke2_kubectl: /var/lib/rancher/rke2/bin/kubectl --kubeconfig=/etc/rancher/rke2/rke2.yaml

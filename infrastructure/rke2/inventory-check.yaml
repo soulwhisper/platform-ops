@@ -1,0 +1,26 @@
+---
+- name: Validate the complete cluster inventory before connecting
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  tags: inventory
+  tasks:
+    - name: Require exactly three distinct RKE2 servers and no partial runs
+      ansible.builtin.assert:
+        that:
+          - groups['rke2_servers'] | default([]) | length == 3
+          - ansible_play_hosts_all | sort == groups['rke2_servers'] | sort
+          - groups['rke2_servers'] | map('extract', hostvars, 'ansible_host') | unique | length == 3
+        fail_msg: Supply all three servers with distinct ansible_host addresses in rke2_servers.
+      run_once: true
+
+    - name: Check node names, IPv4 addresses and the shared registration host
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - ansible_host is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+          - ansible_host.split('.') | map('int') | max <= 255
+          - rke2_address is match('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')
+          - rke2_endpoint | default('') == hostvars[rke2_seed].rke2_endpoint | default('')
+          - rke2_prepare_os | default(true) is boolean
+        fail_msg: Use DNS label node names, static IPv4 addresses and one bare registration hostname or IP.

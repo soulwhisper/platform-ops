@@ -1,2 +1,41 @@
 # platform-ops
-A reproducible, GitOps-driven AI infrastructure stack for shared services, model engineering, agent workflows, and heterogeneous compute.
+
+A reproducible AI infrastructure stack for shared services, model engineering,
+agent workflows and heterogeneous compute.
+
+## RKE2 bootstrap
+
+Ansible turns three existing Ubuntu Server LTS VMs into one Kubernetes
+cluster. Each server runs the control plane and embedded etcd and can also
+schedule workloads. RKE2 provides Cilium and kube-proxy. No separate worker,
+external datastore or hypervisor API is required.
+
+Start with the [deployment guide](docs/deployment/rke2.md) for VM, network,
+SSH and endpoint requirements. From the repository root:
+
+```sh
+mise trust
+mise install
+just lint
+cp -n infrastructure/rke2/inventory.example.yaml infrastructure/rke2/inventory.yaml
+# Edit inventory.yaml with your SSH user, three VM addresses and optional VIP.
+just preflight
+```
+
+`just bootstrap` **changes all three machines**. It prepares Ubuntu, installs
+the pinned release, initializes the first server, joins the other two in
+order and verifies the cluster. Use `just verify` for a read-only recheck.
+`just kubeconfig` explicitly exports local admin credentials.
+
+## Scope
+
+This repository targets disposable validation environments. Three VMs on
+one physical host share a failure domain. Neither host-level availability
+nor production capacity can be inferred from this setup.
+
+The current boundary is a Ready Kubernetes cluster. Flux-managed core
+services, shared platform services and AI integrations are subsequent layers,
+not part of bootstrap. Keep private inventories, credentials, production
+overlays and model-processing code outside the public deployment sources.
+
+[MIT license](LICENSE)

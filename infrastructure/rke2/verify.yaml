@@ -1,0 +1,38 @@
+---
+- name: Verify control plane and pod networking
+  hosts: rke2_servers
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    kubectl: "{{ rke2_kubectl }} --server=https://{{ rke2_address }}:6443"
+  tasks:
+    - name: Check every local API server
+      ansible.builtin.command: "{{ rke2_kubectl }} --request-timeout=10s get --raw=/readyz"
+      register: rke2_ready
+      changed_when: false
+      failed_when: rke2_ready.rc != 0 or rke2_ready.stdout != 'ok'
+
+    - name: Check the shared API using the seed's credentials
+      run_once: true
+      block:
+        - name: Find servers with both control-plane and etcd roles
+          ansible.builtin.command: >-
+            {{ kubectl }} --request-timeout=10s get nodes
+            --selector=node-role.kubernetes.io/control-plane,node-role.kubernetes.io/etcd
+            -o name
+          register: rke2_servers_found
+          until:
+            - rke2_servers_found.rc == 0
+            - rke2_servers_found.stdout_lines | sort == groups['rke2_servers'] | map('regex_replace', '^', 'node/') | sort
+          retries: 12
+          delay: 5
+          changed_when: false
+
+        - name: Confirm all three servers are Ready
+          ansible.builtin.command: "{{ kubectl }} wait --for=condition=Ready --timeout=120s {{ rke2_servers_found.stdout_lines | join(' ') }}"
+          changed_when: false
+
+        - name: Check Cilium rollout
+          ansible.builtin.command: "{{ kubectl }} -n kube-system rollout status daemonset/cilium --timeout=120s"
+          changed_when: false

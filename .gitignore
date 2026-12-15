@@ -1,0 +1,42 @@
+# Only the example inventory and shared release settings are public.
+/infrastructure/rke2/inventory.*
+!/infrastructure/rke2/inventory.example.yaml
+/infrastructure/rke2/inventory/
+/infrastructure/rke2/host_vars/
+/infrastructure/rke2/group_vars/*
+!/infrastructure/rke2/group_vars/rke2_servers.yaml
+
+# Local credentials, including copies exported from a server
+.env
+.env.*
+.kube/
+.ssh/
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+rke2.yaml
+server-token
+node-token
+.vault_pass*
+secrets/
+secrets.yaml
+*.key
+*.pem
+*.p12
+id_rsa
+id_ed25519
+*.retry
+*.log
+
+# Unpublished design material
+/docs/design/
+/docs/architecture/
+/docs/adr/
+
+# Local tooling
+.ansible/
+.cache/
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
