@@ -1,16 +1,10 @@
 ---
-- name: Download the pinned RKE2 tarball
-  ansible.builtin.get_url:
-    url: https://github.com/rancher/rke2/releases/download/{{ rke2_version | replace('+', '%2B') }}/rke2.linux-{{ rke2_arch }}.tar.gz
-    checksum: sha256:{{ rke2_sha256[rke2_arch] }}
-    dest: /var/cache/rke2-{{ rke2_version }}-{{ rke2_arch }}.tar.gz
-    mode: '0644'
-    timeout: 60
-  register: rke2_archive
+- name: Stage the verified RKE2 package
+  ansible.builtin.import_tasks: package.yaml
 
 - name: Install RKE2 and its systemd units
   ansible.builtin.unarchive:
-    src: "{{ rke2_archive.dest }}"
+    src: "{{ rke2_archive_path }}"
     remote_src: true
     dest: /usr/local
     owner: root

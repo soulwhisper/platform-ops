@@ -14,8 +14,6 @@
 
     - name: Install the matching release on fresh hosts
       ansible.builtin.import_tasks: tasks/install.yaml
-      vars:
-        rke2_arch: "{{ rke2_architectures[ansible_facts.architecture] }}"
       when: not rke2_binary.stat.exists or not rke2_unit.stat.exists
 
 - name: Initialize the first server and join one peer at a time

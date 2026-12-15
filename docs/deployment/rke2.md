@@ -6,9 +6,44 @@ other provider credentials are needed.
 
 ## Prepare the machines
 
-Use Ubuntu Server 24.04 LTS as the starting image. For a small lab, budget
-4 vCPU, 8 GiB RAM and 80 GiB of SSD-backed storage **per VM**. These are
-planning values, not measured capacity. Keep enough free RAM to disable swap.
+Use Ubuntu Server 24.04 LTS as the starting image. Choose a starting size
+for **each of the three VMs**. These are planning estimates, not measured
+capacity or profiles that Ansible provisions.
+
+| Workload | vCPU per VM | RAM per VM | OS disk | RKE2 disk | Optional workload disk | Total VM RAM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bootstrap and network tests | 4 | 8 GiB | 80 GiB | On OS disk | None | 24 GiB |
+| Shared services lab | 6 | 16 GiB | 60 GiB | 150 GiB | 200 GiB | 48 GiB |
+| Data-heavy integration tests | 8 | 32 GiB | 80 GiB | 250 GiB | 500 GiB | 96 GiB |
+
+Start with the first row for Kubernetes alone. Increase RAM before adding
+databases or monitoring; size workload storage separately for retained data.
+Allow additional host RAM for the hypervisor and other VMs. Do not rely on
+swap or memory ballooning to meet the budget. Model weights and inference
+memory are not included.
+
+### Disk layout
+
+One SSD-backed disk is enough for bootstrap. Additional virtual disks are
+optional and must be provisioned and mounted **before the first bootstrap**:
+
+- Keep the OS, logs and `/var/lib/kubelet` on the root disk. Leave headroom
+  for pod ephemeral storage and package downloads.
+- For growing container images and etcd data, mount a low-latency SSD-backed
+  filesystem at `/var/lib/rancher/rke2`. This includes embedded etcd, local
+  snapshots and containerd. Use persistent mounts by UUID and make
+  `rke2-server.service` depend on the mount with
+  `RequiresMountsFor=/var/lib/rancher/rke2` in a systemd `[Unit]` drop-in.
+  Verify with `findmnt --mountpoint /var/lib/rancher/rke2` after a reboot.
+- For local application volumes, use a separate mount such as `/srv/data`
+  and configure the storage provisioner to use it. Skip this disk for
+  external CSI storage. Bootstrap does not format disks or create a StorageClass.
+
+Separate virtual disks on one datastore isolate capacity, not physical
+failures or necessarily I/O contention. Never mount an empty disk over an
+initialized server's data directory.
+
+### Host prerequisites
 
 - Assign each VM a unique machine ID, MAC and stable IPv4 address. Use a
   clean image, not a clone of an initialized server. Complete cloud-init,
@@ -21,8 +56,8 @@ planning values, not measured capacity. Keep enough free RAM to disable swap.
   `ssh ubuntu@192.0.2.11 'sudo -n true'` with each real user and IP. Use
   an SSH agent or `~/.ssh/config` for key selection. Do not disable host key
   checking or put passwords in the inventory.
-- Provide access to Ubuntu package mirrors, GitHub release assets and the
-  container registries used by RKE2. The default pod and service networks
+- Provide VM access to Ubuntu package mirrors and the container registries
+  used by RKE2. The default pod and service networks
   (`10.42.0.0/16` and `10.43.0.0/16`) must not overlap existing routes.
 
 ### Network paths
@@ -63,6 +98,35 @@ addresses. Replace all three with the VMs' own reachable IPv4 addresses.
 Kubernetes node names, not necessarily the OS hostnames. Use lowercase DNS
 labels. **The first entry is the seed.** Preserve the order, names and
 addresses after initialization.
+
+### Distribute the RKE2 package
+
+By default the **Ansible controller** downloads the pinned tarball from
+GitHub once per version and CPU architecture. Ansible verifies SHA-256,
+reuses the ignored `.cache/rke2/` directory and copies the archive over
+SSH to `/var/cache` on each server needing installation. Only the controller
+needs GitHub release access. To pre-stage the download, put the upstream
+tarball in `.cache/rke2/` as `rke2-<version>-<arch>.tar.gz`, using the
+[exact tag and architecture](../../infrastructure/rke2/group_vars/rke2_servers.yaml)
+(`amd64` or `arm64`). A matching cached file needs no network request.
+
+To distribute from **another host**, set the following under
+`rke2_servers.vars` in your private inventory:
+
+```yaml
+rke2_package_mirror: https://packages.example.org/rke2
+```
+
+Each VM then downloads directly from the mirror, bypassing the controller
+cache. Serve the unmodified release at
+`<mirror>/<version>/rke2.linux-<arch>.tar.gz` with the literal `+` in the
+version directory (requested as `%2B`). Use a base URL without credentials
+or a trailing slash. Prefer HTTPS; HTTP is supported for isolated lab
+networks. Both paths enforce the same pinned SHA-256. A mirror failure
+does not fall back to GitHub. This distributes the RKE2 binary bundle only:
+OS packages and container images still need their own sources.
+
+### Registration and API access
 
 Choose the endpoint **before bootstrap**:
 

@@ -10,8 +10,10 @@ cluster. Each server runs the control plane and embedded etcd and can also
 schedule workloads. RKE2 provides Cilium and kube-proxy. No separate worker,
 external datastore or hypervisor API is required.
 
-Start with the [deployment guide](docs/deployment/rke2.md) for VM, network,
-SSH and endpoint requirements. From the repository root:
+Start with the [deployment guide](docs/deployment/rke2.md) for VM sizes,
+disk layouts, networking and SSH. The controller caches the pinned RKE2
+package and distributes it over SSH by default. A separate HTTP(S) mirror
+can serve it directly to the VMs instead. From the repository root:
 
 ```sh
 mise trust

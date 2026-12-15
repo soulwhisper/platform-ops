@@ -24,3 +24,10 @@
           - rke2_endpoint | default('') == hostvars[rke2_seed].rke2_endpoint | default('')
           - rke2_prepare_os | default(true) is boolean
         fail_msg: Use DNS label node names, static IPv4 addresses and one bare registration hostname or IP.
+
+    - name: Require a shared HTTP(S) mirror without credentials or a trailing slash
+      ansible.builtin.assert:
+        that:
+          - rke2_package_mirror | default('') == hostvars[rke2_seed].rke2_package_mirror | default('')
+          - rke2_package_mirror is not defined or rke2_package_mirror is match('^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~-]+)*$')
+        fail_msg: Set rke2_package_mirror to a bare HTTP(S) base URL for the group or omit it for controller distribution.
