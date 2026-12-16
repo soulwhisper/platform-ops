@@ -3,8 +3,9 @@
 ## Required pull request check
 
 Select **`Infra Checks - Success`** in the branch protection rule for `main`.
-The `Infra-checks` workflow runs on pull requests, merge groups and pushes
-to `main`. Its final job lists every dependency and fails only if at least
+The `Infra-checks` workflow runs only when pull requests are opened,
+updated with commits or reopened. There is no push or merge queue trigger.
+Its final job lists every dependency and fails only if at least
 one reports `failure`. Jobs skipped by path filters do not block the check,
 even if all jobs are skipped. Cancelling the workflow stops the final job.
 
@@ -18,6 +19,18 @@ Run these from a checkout with the [controller tools](../deployment/rke2.md#conf
 The packaging script also uses GNU coreutils, tar, curl and Mike Farah's
 `yq` v4. Add each new CI job directly to `success.needs` so the summary
 includes it. Keep the final check name stable.
+
+## GitHub App access
+
+Install the GitHub App on this repository with **Contents: read and write**
+and configure the Actions secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`.
+Digest checks request a read-only installation token. Fork and Dependabot
+PRs use the read-only workflow token instead. Locally, `just check-release`
+uses `GH_TOKEN` if supplied and otherwise queries GitHub anonymously.
+
+Only a manual dispatch on `main` can publish. It requests a separate
+write token after the field pack passes validation. Merges, pushes and
+tags never start a release.
 
 ## Review a release update
 

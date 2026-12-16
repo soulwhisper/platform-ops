@@ -10,9 +10,6 @@ permissions:
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  merge_group:
-  push:
-    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
@@ -46,7 +43,17 @@ jobs:
     steps:
       - *checkout
       - *tools
+      - name: Generate read-only App token
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+        uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
       - name: Verify AMD64 and ARM64 release digests
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
         run: just check-release
 
   field-pack:
