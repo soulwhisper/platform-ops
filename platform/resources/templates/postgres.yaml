@@ -1,0 +1,42 @@
+{{- if eq .Release.Name "postgres" }}
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata: {name: site-backups}
+spec:
+  retentionPolicy: {{ default "30d" .Values.retentionPolicy | quote }}
+  configuration:
+    destinationPath: {{ required "Set external backup path" .Values.backupPath | quote }}
+    endpointURL: {{ required "Set external backup endpoint" .Values.endpoint | quote }}
+    s3Credentials:
+      accessKeyId: {name: backup-s3, key: accessKeyId}
+      secretAccessKey: {name: backup-s3, key: secretAccessKey}
+    wal: {compression: gzip}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: platform-db}
+spec:
+  instances: {{ required "Specify PostgreSQL instances" .Values.instances }}
+  storage:
+    size: {{ required "Specify database size" .Values.size }}
+    storageClass: {{ required "Specify enterprise CSI class" .Values.storageClass }}
+  bootstrap:
+    initdb:
+      database: {{ required "Specify initial database" .Values.database | quote }}
+      owner: {{ .Values.database | quote }}
+      secret: {name: db-owner}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: {barmanObjectName: site-backups}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: {name: platform-db-nightly}
+spec:
+  schedule: {{ default "0 0 2 * * *" .Values.schedule | quote }}
+  immediate: true
+  cluster: {name: platform-db}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+{{- end }}

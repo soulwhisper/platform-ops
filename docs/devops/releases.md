@@ -11,9 +11,9 @@ even if all jobs are skipped. Cancelling the workflow stops the final job.
 
 | Check | Local command | Coverage |
 | --- | --- | --- |
-| Lint and render | `just lint` | YAML, Ansible syntax, example inventory and rendered seed and peer configuration |
+| Lint and render | `just lint` and `just check-mirrors` | YAML, Ansible syntax, example inventory, rendered seed and peer configuration, and P2P join policy |
 | Release digests | `just check-release` | Both archive hashes against GitHub release metadata |
-| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Download, checksum, package, extract and lint without a checkout |
+| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Download and verify RKE2 and Helm archives, assemble boards, extract, lint and generate Talos config. Render both catalogs and compare image lists offline. |
 
 Run these from a checkout with the [controller tools](../deployment/rke2.md#configure-the-controller).
 The packaging script also uses GNU coreutils, tar, curl and Mike Farah's
@@ -44,6 +44,21 @@ to compare both hashes with the official GitHub release assets. Neither
 command connects to the VMs. Refresh any private mirror before deploying.
 New pins affect fresh installs only; bootstrap refuses an installed version
 mismatch rather than performing an upgrade.
+
+## Chart and dashboard changes
+
+Review [chart pins](../../platform/charts.lock.yaml) independently of
+`home-ops`. Hash the exact chart archive, not the OCI manifest. Review
+changed chart defaults, CRD schemas and images, then run `just charts`,
+`just images infra` and `just images gpu`. Check resource names and ports
+against dependent URLs. Use release packages, not Flux source references.
+Do not import home-specific network devices, address pools or credentials.
+
+Edit the original JSON in `platform/dashboards/source`. Vendir stages this
+local directory and Kustomize builds stable ConfigMaps. The release Git
+revision pins the local sources. When adding a board update the generator,
+dashboard references and archive allowlist together. Keep private boards
+in site configuration.
 
 ## Publish a field pack
 

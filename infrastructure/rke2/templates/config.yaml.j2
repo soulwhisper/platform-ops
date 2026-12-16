@@ -4,6 +4,8 @@ node-ip: {{ ansible_host | to_json }}
 tls-san:
   - {{ rke2_address | to_json }}
 cni: cilium
+disable-kube-proxy: true
+embedded-registry: true
 ingress-controller: none
 write-kubeconfig-mode: "0600"
 {% if inventory_hostname != rke2_seed %}

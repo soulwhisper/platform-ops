@@ -1,0 +1,60 @@
+---
+# Replace these example endpoints, references and storage settings privately.
+infra:
+  server: https://infra.example.org:6443
+  enable: [snapshot-controller, plugin-barman-cloud, postgres]
+  skip: []
+  values:
+    edge:
+      addresses: [192.0.2.100-192.0.2.119]
+      domain: apps.example.org
+    external-dns:
+      provider: {name: cloudflare}
+      domainFilters: [apps.example.org]
+      txtOwnerId: infra-example
+      env:
+        - name: CF_API_TOKEN
+          valueFrom: {secretKeyRef: {name: external-dns, key: token}}
+    seaweedfs:
+      master: {data: {storageClass: enterprise-csi}}
+      volume:
+        dataDirs:
+          - {name: data1, type: persistentVolumeClaim, storageClass: enterprise-csi, size: 200Gi, maxVolumes: 0}
+      filer: {data: {storageClass: enterprise-csi}}
+    postgres:
+      storageClass: enterprise-csi
+      database: authentik
+      size: 20Gi
+      instances: 3
+      retentionPolicy: 30d
+      schedule: '0 0 2 * * *'
+      backupPath: s3://backup-example/infra/authentik
+      endpoint: https://backup.example.org
+    observability:
+      probe: https://multica.apps.example.org
+      ingestionHost: ingest.apps.example.org
+      grafanaImage: registry.example.org/infra/grafana-with-logs:13.4.0
+    multica:
+      backend:
+        config:
+          appUrl: https://multica.apps.example.org
+          frontendOrigin: https://multica.apps.example.org
+          localUploadBaseUrl: https://multica.apps.example.org
+          googleRedirectUri: https://multica.apps.example.org/auth/callback
+          allowedEmails: ops@example.org
+        uploads: {persistence: {storageClass: enterprise-csi}}
+gpu:
+  server: https://gpu.example.org:6443
+  enable: []
+  skip: []
+  values:
+    victoria-metrics-agent:
+      remoteWrite:
+        - url: https://ingest.apps.example.org/api/v1/write
+          tlsCAFile: /telemetry/ca.crt
+          bearerTokenFile: /telemetry/token
+    victoria-logs-collector:
+      remoteWrite:
+        - url: https://ingest.apps.example.org/insert/native
+          tlsCAFile: /telemetry/ca.crt
+          bearerTokenFile: /telemetry/token

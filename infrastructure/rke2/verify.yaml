@@ -36,3 +36,17 @@
         - name: Check Cilium rollout
           ansible.builtin.command: "{{ kubectl }} -n kube-system rollout status daemonset/cilium --timeout=120s"
           changed_when: false
+
+        - name: Confirm Cilium is configured for kube-proxy replacement
+          ansible.builtin.command: >-
+            {{ kubectl }} -n kube-system get configmap cilium-config
+            -o jsonpath={.data.kube-proxy-replacement}
+          register: replacement
+          changed_when: false
+          failed_when: replacement.rc != 0 or replacement.stdout != 'true'
+
+        - name: Confirm no kube-proxy pods are present
+          ansible.builtin.command: "{{ kubectl }} -n kube-system get pods -o name"
+          register: system_pods
+          changed_when: false
+          failed_when: system_pods.rc != 0 or 'pod/kube-proxy-' in system_pods.stdout

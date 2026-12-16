@@ -34,6 +34,18 @@ id_ed25519
 /docs/architecture/
 /docs/adr/
 
+# Site overrides and Talos machine identities
+/site/
+/platform/dashboards/boards/
+/platform/resources/boards.yaml
+talosconfig
+controlplane.yaml
+worker.yaml
+*.local.yaml
+*.kubeconfig.*
+*.crt
+*.pfx
+
 # Local tooling
 /dist/
 .ansible/

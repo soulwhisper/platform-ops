@@ -1,0 +1,15 @@
+---
+- name: Resolve the exact mirror map that each server will use
+  ansible.builtin.set_fact:
+    rke2_peer_mirrors: >-
+      {{ (rke2_registry_settings.content | b64decode | from_yaml).mirrors | default({})
+         if rke2_registries.stat.exists else rke2_default_mirrors }}
+  no_log: true
+
+- name: Refuse missing member settings or divergent peer mirror policies
+  ansible.builtin.assert:
+    that:
+      - rke2_registries.stat.exists or not rke2_member.stat.exists
+      - rke2_peer_mirrors is mapping and rke2_peer_mirrors | length > 0
+      - rke2_peer_mirrors == hostvars[rke2_seed].rke2_peer_mirrors
+    fail_msg: Stage the seed's nonempty registries.yaml mirrors on every peer. Keep credentials host-specific.

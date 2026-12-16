@@ -1,0 +1,126 @@
+{{- if eq .Release.Name "observability" }}
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMUser
+metadata:
+  name: gpu-ingest
+  labels: {access: gpu-ingest}
+spec:
+  tokenRef: {name: telemetry-client, key: token}
+  targetRefs:
+    - static: {url: 'http://vmsingle-core:8428'}
+      paths: ['/api/v1/write']
+    - static: {url: 'http://victoria-logs:9428'}
+      paths: ['/insert/native']
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: ingestion}
+spec:
+  parentRefs: [{name: applications, namespace: network-system}]
+  hostnames: [{{ required "Set telemetry hostname" .Values.ingestionHost | quote }}]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /api/v1/write}
+        - path: {type: Exact, value: /insert/native}
+      backendRefs: [{name: vmauth-core, port: 8427}]
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: platform
+  labels: {instance: platform}
+spec:
+  config:
+    auth.anonymous: {enabled: 'false'}
+    analytics: {reporting_enabled: 'false', check_for_updates: 'false'}
+  deployment:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: grafana
+              image: {{ required "Stage Grafana with the VictoriaLogs plugin" .Values.grafanaImage | quote }}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata: {name: metrics}
+spec:
+  instanceSelector: {matchLabels: {instance: platform}}
+  datasource:
+    uid: platform-metrics
+    name: VictoriaMetrics
+    type: prometheus
+    access: proxy
+    url: http://vmsingle-core:8428
+    isDefault: true
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata: {name: logs}
+spec:
+  instanceSelector: {matchLabels: {instance: platform}}
+  datasource:
+    uid: platform-logs
+    name: VictoriaLogs
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://victoria-logs:9428
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata: {name: baseline}
+spec:
+  title: Platform baseline
+  instanceSelector: {matchLabels: {instance: platform}}
+---
+{{ .Files.Get "boards.yaml" | required "Build dashboard ConfigMaps first" }}
+{{ range $name := list "nodes" "kubernetes" "network" "storage" "postgres" }}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata: {name: platform-{{ $name }}}
+spec:
+  instanceSelector: {matchLabels: {instance: platform}}
+  folderRef: baseline
+  configMapRef: {name: platform-{{ $name }}, key: {{ $name }}.json}
+{{ end }}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata: {name: site-probe}
+spec:
+  metricsPath: /probe
+  params: {module: [http_2xx]}
+  staticConfigs:
+    - targets: [{{ required "Set a public HTTPS probe target" .Values.probe | quote }}]
+  relabelings:
+    - {sourceLabels: [__address__], targetLabel: __param_target}
+    - {sourceLabels: [__param_target], targetLabel: instance}
+    - {targetLabel: __address__, replacement: 'blackbox-exporter:9115'}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata: {name: cnpg}
+spec:
+  namespaceSelector: {matchNames: [database-system]}
+  selector: {matchLabels: {cnpg.io/cluster: platform-db}}
+  podMetricsEndpoints: [{port: metrics}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: platform-health}
+spec:
+  groups:
+    - name: platform-health
+      rules:
+        - alert: SiteProbeFailed
+          expr: probe_success == 0 or absent(probe_success)
+          for: 5m
+          labels: {severity: warning}
+          annotations: {summary: 'Check Gateway, certificate, DNS and blackbox exporter connectivity.'}
+        - alert: GpuTelemetryMissing
+          expr: absent(up{cluster="gpu"} == 1)
+          for: 10m
+          labels: {severity: warning}
+          annotations: {summary: 'Check GPU VMAgent, client certificate and remote write endpoint.'}
+{{- end }}

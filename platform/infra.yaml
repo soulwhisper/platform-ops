@@ -1,0 +1,191 @@
+---
+# Installation order. Keys are Helm release names, not chart aliases.
+cilium:
+  namespace: kube-system
+  values:
+    ipam: {mode: kubernetes}
+    kubeProxyReplacement: 'true'
+    k8sServiceHost: localhost
+    k8sServicePort: '7445'
+    cgroup: {autoMount: {enabled: false}, hostRoot: /sys/fs/cgroup}
+    securityContext:
+      capabilities:
+        ciliumAgent: [CHOWN, KILL, NET_ADMIN, NET_RAW, IPC_LOCK, SYS_ADMIN, SYS_RESOURCE, PERFMON, BPF, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+        cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
+metrics-server: {namespace: kube-system}
+reloader: {namespace: kube-system}
+descheduler:
+  namespace: kube-system
+  optional: true
+  values:
+    deschedulerPolicy:
+      maxNoOfPodsToEvictPerNode: 1
+      maxNoOfPodsToEvictTotal: 2
+cert-manager:
+  namespace: security-system
+  values:
+    crds: {enabled: true}
+    clusterResourceNamespace: security-system
+trust-manager:
+  namespace: security-system
+  values:
+    app: {trust: {namespace: security-system}}
+metallb:
+  namespace: network-system
+  values:
+    frrk8s: {enabled: false}
+    speaker: {frr: {enabled: false}}
+gateway-api-crds: {namespace: network-system}
+kgateway-crds: {namespace: network-system}
+kgateway: {namespace: network-system}
+edge:
+  chart: resources
+  namespace: network-system
+  site: true
+external-dns:
+  namespace: network-system
+  site: true
+  values:
+    policy: upsert-only
+    sources: [gateway-httproute]
+snapshot-controller: {namespace: storage-system, optional: true}
+volsync: {namespace: storage-system}
+seaweedfs:
+  namespace: storage-system
+  site: true
+  values:
+    master:
+      replicas: 3
+      defaultReplication: '000'
+      data: {type: persistentVolumeClaim, size: 5Gi}
+      logs: {type: emptyDir}
+    volume:
+      replicas: 3
+      logs: {type: emptyDir}
+    filer:
+      replicas: 1
+      defaultReplicaPlacement: '000'
+      data: {type: persistentVolumeClaim, size: 20Gi}
+      logs: {type: emptyDir}
+      s3:
+        enabled: true
+        enableAuth: true
+        existingConfigSecret: seaweedfs-s3
+        createBuckets:
+          - {name: standard, replication: '000'}
+          - {name: important, replication: '001'}
+cloudnative-pg: {namespace: database-system}
+plugin-barman-cloud: {namespace: database-system, optional: true}
+postgres:
+  namespace: database-system
+  chart: resources
+  optional: true
+  site: true
+authentik:
+  namespace: security-system
+  values:
+    authentik:
+      existingSecret: {secretName: authentik-config}
+    postgresql: {enabled: false}
+prometheus-crds: {namespace: monitoring-system}
+victoria-metrics-operator:
+  namespace: monitoring-system
+  values:
+    operator: {disable_prometheus_converter: false}
+node-exporter:
+  namespace: monitoring-system
+  values:
+    prometheus: {monitor: {enabled: true}}
+kube-state-metrics:
+  namespace: monitoring-system
+  values:
+    prometheus: {monitor: {enabled: true}}
+blackbox-exporter:
+  namespace: monitoring-system
+  values:
+    fullnameOverride: blackbox-exporter
+    serviceMonitor: {selfMonitor: {enabled: true}}
+smartctl-exporter:
+  namespace: monitoring-system
+  optional: true
+  values:
+    serviceMonitor: {enabled: true}
+webhook-relay:
+  namespace: monitoring-system
+  values:
+    fullnameOverride: webhook-relay
+    auth: {existingSecret: relay-token}
+    envFrom: [{secretRef: {name: relay-target}}]
+    config:
+      targets:
+        site:
+          apprise: {url: '{{ env "NOTIFICATION_URL" }}'}
+      routes:
+        alertmanager:
+          target: site
+          title: '{{ .payload.status }}: {{ .payload.commonLabels.alertname }}'
+          message: '{{ .payload.commonAnnotations.summary }}'
+victoria-metrics-k8s-stack:
+  namespace: monitoring-system
+  values:
+    fullnameOverride: core
+    victoria-metrics-operator: {enabled: false}
+    prometheus-node-exporter: {enabled: false}
+    kube-state-metrics: {enabled: false}
+    grafana: {enabled: false}
+    defaultDashboards: {enabled: false}
+    kubeProxy: {enabled: false}
+    kubeScheduler: {enabled: false}
+    kubeControllerManager: {enabled: false}
+    kubeEtcd: {enabled: false}
+    vmagent:
+      spec: {externalLabels: {cluster: infra}}
+    vmauth:
+      enabled: true
+      spec:
+        unauthorizedUserAccessSpec: {disabled: true}
+        userSelector: {matchLabels: {access: gpu-ingest}}
+        userNamespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring-system}}
+    alertmanager:
+      spec: {secrets: [relay-token]}
+      config:
+        route: {receiver: relay, group_by: [cluster, alertname]}
+        receivers:
+          - name: relay
+            webhook_configs:
+              - url: http://webhook-relay:8080/hooks/alertmanager
+                send_resolved: true
+                http_config:
+                  authorization: {credentials_file: /etc/vm/secrets/relay-token/token}
+silence-operator:
+  namespace: monitoring-system
+  values:
+    alertmanagerAddress: http://vmalertmanager-core:9093
+    networkPolicy: {enabled: false}
+victoria-logs-single:
+  namespace: monitoring-system
+  values:
+    server:
+      fullnameOverride: victoria-logs
+      retentionPeriod: 14d
+victoria-logs-collector:
+  namespace: monitoring-system
+  values:
+    collector: {extraFields: '{"cluster":"infra"}', includePodLabels: false}
+    remoteWrite: [{url: 'http://victoria-logs:9428'}]
+grafana-operator: {namespace: monitoring-system}
+observability:
+  namespace: monitoring-system
+  chart: resources
+  site: true
+multica:
+  namespace: servitor-apps
+  site: true
+  values:
+    postgres: {external: {enabled: true}}
+    ingress: {enabled: false}
+    backend:
+      config: {allowSignup: false, doNotTrack: '1'}
+multica-route:
+  namespace: servitor-apps
+  chart: resources

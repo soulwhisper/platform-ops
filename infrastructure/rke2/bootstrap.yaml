@@ -50,6 +50,16 @@
       no_log: true
       diff: false
 
+    - name: Share public upstream images unless the site supplies registries.yaml
+      ansible.builtin.copy:
+        dest: /etc/rancher/rke2/registries.yaml
+        content: "{{ {'mirrors': rke2_default_mirrors} | to_nice_yaml }}"
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      when: not rke2_registries.stat.exists
+
     - name: Configure the server
       ansible.builtin.template:
         src: config.yaml.j2
@@ -57,6 +67,20 @@
         owner: root
         group: root
         mode: '0600'
+
+    - name: Prepare the server manifest directory before the first start
+      ansible.builtin.file:
+        path: "{{ rke2_manifests }}"
+        state: directory
+        mode: '0700'
+      when: not rke2_cilium.stat.exists
+
+    - name: Configure Cilium to reach the local API without a Service IP
+      ansible.builtin.copy:
+        src: rke2-cilium-config.yaml
+        dest: "{{ rke2_manifests }}/rke2-cilium-config.yaml"
+        mode: '0600'
+      when: not rke2_cilium.stat.exists
 
     - name: Enable and start RKE2 without waiting indefinitely for systemd notification
       ansible.builtin.systemd_service:

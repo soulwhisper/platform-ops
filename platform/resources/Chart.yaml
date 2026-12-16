@@ -1,0 +1,4 @@
+apiVersion: v2
+name: platform-resources
+version: 0.1.0
+description: Cluster resources for platform-ops Helm releases

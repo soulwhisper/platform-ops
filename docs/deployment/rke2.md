@@ -4,6 +4,9 @@ Start with three fresh, already installed Linux VMs. The playbooks do not
 create VMs, install an OS, manage DNS or reconfigure firewalls. No ESXi or
 other provider credentials are needed.
 
+Complete the [field preparation checklist](preparation.md) before bootstrap,
+especially for disconnected networks and sites retaining persistent data.
+
 ## Field installation
 
 Download the field pack and its checksum from the same trusted release.
@@ -66,12 +69,29 @@ and enables `rke2-server`. The seed creates the cluster and generates its
 own secure server token. Ansible transfers it over SSH to root-only files on
 the peers. No token belongs in Git or in command-line arguments. The
 [server configuration](../../infrastructure/rke2/templates/config.yaml.j2)
-selects Cilium, retains kube-proxy and leaves ingress unconfigured.
+disables kube-proxy and leaves ingress unconfigured. Before starting each
+server, Ansible stages the [Cilium chart configuration](../../infrastructure/rke2/files/rke2-cilium-config.yaml).
+Cilium connects directly to `localhost:6443` before eBPF Service routing
+is available. This is a fresh-install setting, not an in-place migration
+for clusters running kube-proxy.
+
+All three servers enable the [embedded peer mirror](https://docs.rke2.io/install/registry_mirror).
+Allow TCP 5001 and 9345 between peers. Fresh nodes share cached images from
+`docker.io`, `registry.k8s.io`, `quay.io` and `ghcr.io`. Registry access is
+shared within the cluster: pre-stage a root-only `registries.yaml` with a
+narrower `mirrors` allowlist on every server if these sources include
+private images. Preflight compares each effective `mirrors` map with the
+seed, including endpoints and rewrites. A fresh peer missing a custom
+policy fails before host changes. Credentials under `configs` may differ.
+Ansible preserves existing files and rejects empty mirror sets. Use
+immutable image digests; an external registry or preload must
+supply each first copy.
 
 Each server must pass local API readiness and reach `Ready` before the next
 starts. The final check queries every local API and uses the shared endpoint
 to confirm the three expected control-plane/etcd node labels, Ready conditions
-and Cilium rollout. Recheck without changing cluster resources:
+and Cilium rollout. It checks that Cilium replacement is enabled and no
+kube-proxy pods are present. Recheck without changing cluster resources:
 
 ```sh
 just verify

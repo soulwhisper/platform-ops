@@ -72,6 +72,36 @@
         path: /etc/rancher/rke2/config.yaml
       register: rke2_config
 
+    - name: Detect site-managed mirror settings
+      ansible.builtin.stat:
+        path: /etc/rancher/rke2/registries.yaml
+        get_checksum: false
+      register: rke2_registries
+
+    - name: Inspect existing registry configuration privately
+      ansible.builtin.slurp:
+        src: /etc/rancher/rke2/registries.yaml
+      register: rke2_registry_settings
+      no_log: true
+      when: rke2_registries.stat.exists
+
+    - name: Compare the effective P2P policy before configuring any server
+      ansible.builtin.import_tasks: tasks/registry-policy.yaml
+
+    - name: Check for site-managed Cilium settings
+      ansible.builtin.stat:
+        path: "{{ rke2_manifests }}/rke2-cilium-config.yaml"
+        checksum_algorithm: sha256
+      register: rke2_cilium
+
+    - name: Refuse to change networking on an existing cluster
+      ansible.builtin.assert:
+        that:
+          - rke2_cilium.stat.exists
+          - rke2_cilium.stat.checksum == lookup('ansible.builtin.file', 'rke2-cilium-config.yaml', rstrip=false) | hash('sha256')
+        fail_msg: Existing Cilium settings differ or are missing. Bootstrap cannot migrate service routing.
+      when: rke2_member.stat.exists or rke2_cilium.stat.exists
+
     - name: Identify the cluster of existing members without transferring tokens
       ansible.builtin.stat:
         path: /var/lib/rancher/rke2/server/token

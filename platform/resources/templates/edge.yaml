@@ -1,0 +1,68 @@
+{{- if eq .Release.Name "edge" }}
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata: {name: applications}
+spec:
+  addresses: {{ required "Reserve MetalLB addresses" .Values.addresses | toJson }}
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata: {name: applications}
+spec:
+  ipAddressPools: [applications]
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: site-ca}
+spec:
+  ca: {secretName: site-issuing-ca}
+---
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata: {name: site-ca}
+spec:
+  sources:
+    - configMap: {name: site-roots, key: ca.crt}
+  target:
+    configMap: {key: ca.crt}
+    namespaceSelector:
+      matchLabels: {platform-ops/trust: 'enabled'}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: applications}
+spec:
+  secretName: applications-tls
+  dnsNames: [{{ printf "*.%s" (required "Set application domain" .Values.domain) | quote }}]
+  issuerRef: {name: site-ca, kind: ClusterIssuer}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: applications}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      hostname: {{ printf "*.%s" .Values.domain | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs: [{name: applications-tls}]
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [servitor-apps, monitoring-system]}
+{{- end }}
+{{- if eq .Release.Name "multica-route" }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: multica}
+spec:
+  parentRefs: [{name: applications, namespace: network-system}]
+  hostnames: [{{ required "Set the Multica hostname" .Values.hostname | quote }}]
+  rules:
+    - backendRefs: [{name: multica-frontend, port: 3000}]
+{{- end }}

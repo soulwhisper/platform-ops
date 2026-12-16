@@ -1,0 +1,125 @@
+---
+authentik:
+  chart: oci://ghcr.io/goauthentik/helm-charts/authentik
+  version: "2026.11.0"
+  sha256: 7717d892931d6fa94026e5b175efdfed37c502a5edacd9854d503eb0326ef360
+blackbox-exporter:
+  chart: oci://ghcr.io/prometheus-community/charts/prometheus-blackbox-exporter
+  version: "12.2.0"
+  sha256: 27d6ac7309c85b345bc8f62d14ac8132166d7cd114527897b937f05d013037d3
+cert-manager:
+  chart: oci://quay.io/jetstack/charts/cert-manager
+  version: "v1.21.3"
+  sha256: 9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
+cilium:
+  chart: https://helm.cilium.io/cilium-1.20.5.tgz
+  version: "1.20.5"
+  sha256: 0c7592eb75179ecf46dd3ec22145916f0164c4401214ea15afb5b230b1d11a21
+cloudnative-pg:
+  chart: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg
+  version: "0.30.0"
+  sha256: 993da831f6ef8dd38b8d22da88a4c21fc4d5a520c02a1ceee4cde4f593e77c3c
+descheduler:
+  chart: oci://ghcr.io/home-operations/charts-mirror/descheduler
+  version: "0.37.0"
+  sha256: 08563760c0bf0f113f7390fdb8d7facd2a4c1687bd04a2e5c83b7c3ca01b6e86
+external-dns:
+  chart: oci://registry.k8s.io/external-dns/charts/external-dns
+  version: "1.24.0"
+  sha256: 5bd5e88c90ff1cbf60317f09c81e4e5f5d399078318f5fd9719568d7ee3ff607
+gateway-api-crds:
+  chart: oci://ghcr.io/wiremind/wiremind-helm-charts/gateway-api-crds
+  version: "1.7.0"
+  sha256: 1855368e5072deea66a942542ff44a081b8f2a1fc9968179d042ceff49d664cb
+grafana-operator:
+  chart: oci://ghcr.io/grafana/helm-charts/grafana-operator
+  version: "5.26.0"
+  sha256: c329d659cabea2fb7ce8e05aeebf85f1c6d00cc53633e2a880666305b5fc4e8a
+kgateway:
+  chart: oci://ghcr.io/kgateway-dev/charts/kgateway
+  version: "v2.5.2"
+  sha256: 7d12cb3e35884982f17cfc568486a0bbb54ba475482808e7d770d779ae833541
+kgateway-crds:
+  chart: oci://ghcr.io/kgateway-dev/charts/kgateway-crds
+  version: "v2.5.2"
+  sha256: f013c8bd103d74e7dfa7cf9461cae2dbf106e40572610c7c7f0320e5ddd14f3e
+kube-state-metrics:
+  chart: oci://ghcr.io/prometheus-community/charts/kube-state-metrics
+  version: "9.2.0"
+  sha256: d20822510b6199301adee2687163e22e7e81f68b845289ccb11f66a296e43a78
+metallb:
+  chart: https://github.com/metallb/metallb/releases/download/metallb-chart-0.16.2/metallb-0.16.2.tgz
+  version: "0.16.2"
+  sha256: 96667a810bdf9b9d1e6d320af16a4e66c63ba56301bc21005e645cd7a1c298a4
+metrics-server:
+  chart: oci://ghcr.io/home-operations/charts-mirror/metrics-server
+  version: "3.14.0"
+  sha256: 61f52077322857170ed9266710bff1c1a41bab27e1ae219154ed8a145618c836
+multica:
+  chart: oci://ghcr.io/multica-ai/charts/multica
+  version: "0.16.0"
+  sha256: f7b8272d298b9cce12302d5a2158126b9e6b753620714c96ef10f6456f9c5c45
+node-exporter:
+  chart: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
+  version: "6.0.0"
+  sha256: 9e5f54b9e5cd8ff8938a3b46fb10f972f6e384aaf83668d4970bf3ee3d025e87
+plugin-barman-cloud:
+  chart: oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
+  version: "0.9.0"
+  sha256: 7fb78e89f25c18737e5649ae3c5e840065052f89757d541eaf310a1706ebd7dd
+prometheus-crds:
+  chart: oci://ghcr.io/prometheus-community/charts/prometheus-operator-crds
+  version: "33.0.2"
+  sha256: deb80119aa72342845776db1ed004714ce87cbc807d9eecaa72f4837ee5f79f5
+reloader:
+  chart: oci://ghcr.io/stakater/charts/reloader
+  version: "2.2.21"
+  sha256: 11ff5a65b78c1d2a420f6e3f6e6861b8d6c8a241ba03b1572b06c1d5aecc09d0
+seaweedfs:
+  chart: https://seaweedfs.github.io/seaweedfs/helm/seaweedfs-4.58.0.tgz
+  version: "4.58.0"
+  sha256: 4a6791b0a6b2e269a68d3b6504665aed77de51673f1b5cf71c881339f3b5d33b
+silence-operator:
+  chart: oci://gsoci.azurecr.io/charts/giantswarm/silence-operator
+  version: "0.22.0"
+  sha256: b43a440e0bf5dc2bdb30125065b516bf54752e7f6f497e5961aca3be9912a2d8
+smartctl-exporter:
+  chart: oci://ghcr.io/prometheus-community/charts/prometheus-smartctl-exporter
+  version: "0.20.1"
+  sha256: a19880dd3e337a3d66a5a8365fe9e16e26f5215dab2542b85445161b7b275275
+snapshot-controller:
+  chart: oci://ghcr.io/piraeusdatastore/helm-charts/snapshot-controller
+  version: "5.4.1"
+  sha256: d9cb4e63a1ebe8d87776d0f06a53471d0ee78f1d473a559545d08d7475bbecbd
+trust-manager:
+  chart: oci://quay.io/jetstack/charts/trust-manager
+  version: "v0.26.0"
+  sha256: 9230abdfe42580c7dd2996432d1bf6a2521b659a7f38e26c3b9a91e8033ea5b6
+victoria-logs-collector:
+  chart: https://github.com/VictoriaMetrics/helm-charts/releases/download/victoria-logs-collector-0.3.11/victoria-logs-collector-0.3.11.tgz
+  version: "0.3.11"
+  sha256: 51893923d6593f00d6e335ccb89dc648e83aac9534e4222b309f218219fc2422
+victoria-logs-single:
+  chart: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-single
+  version: "0.13.15"
+  sha256: 34e7f0a2ea03bc5c7669d2ea53707050f83ae9192619b744431dd255e431d4d3
+victoria-metrics-agent:
+  chart: oci://ghcr.io/victoriametrics/helm-charts/victoria-metrics-agent
+  version: "0.54.0"
+  sha256: 0da5a75342cb125a2087de90ee6a22607bf1634d4b54f9442d92c8ce967d8099
+victoria-metrics-k8s-stack:
+  chart: oci://ghcr.io/victoriametrics/helm-charts/victoria-metrics-k8s-stack
+  version: "0.100.2"
+  sha256: 2f5ab004652c62292641369fcc79cd7979e628e5fb86e45039e892c960ab6ec8
+victoria-metrics-operator:
+  chart: oci://ghcr.io/victoriametrics/helm-charts/victoria-metrics-operator
+  version: "0.69.0"
+  sha256: d411a8557b0319c1392cf08cd74b45fe9bd539854e4c57674f1ed2d640cb2adb
+volsync:
+  chart: https://backube.github.io/helm-charts/volsync-0.17.0.tgz
+  version: "0.17.0"
+  sha256: 243b6a1d84361e01199537aa94d61fec2f421f46c18a4187fca79a3d111a9577
+webhook-relay:
+  chart: oci://ghcr.io/home-operations/charts/chaski
+  version: "0.5.5"
+  sha256: 36513dc61817db57c424d8820cc008f66d3a5d3a78d228287b22d5429813b08b
