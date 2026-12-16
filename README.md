@@ -3,6 +3,13 @@
 A reproducible AI infrastructure stack for shared services, model engineering,
 agent workflows and heterogeneous compute.
 
+## Field deployment
+
+Download `platform-ops-vX.Y.Z.tar.gz` and its `.sha256` file from
+[Releases](https://github.com/soulwhisper/platform-ops/releases), not the
+automatic source archives. [Verify and extract the pack](docs/deployment/rke2.md#field-installation)
+on the Ansible controller. No Git checkout or sync is required.
+
 ## RKE2 bootstrap
 
 Ansible turns three existing Ubuntu Server LTS VMs into one Kubernetes

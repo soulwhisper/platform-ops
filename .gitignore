@@ -34,6 +34,7 @@ id_ed25519
 /docs/adr/
 
 # Local tooling
+/dist/
 .ansible/
 .cache/
 .venv/

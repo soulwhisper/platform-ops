@@ -10,7 +10,7 @@ default:
 
 # Lint YAML, check playbooks and validate the example inventory without SSH
 lint:
-  uvx --python 3.14 yamllint@1.38.0 .yamllint.yaml .github/workflows {{rke2}}
+  shopt -s nullglob; uvx --python 3.14 yamllint@1.38.0 .yamllint.yaml .github/workflows/*.yaml {{rke2}}
   {{play}} -i {{rke2}}/inventory.example.yaml --syntax-check {{rke2}}/bootstrap.yaml {{rke2}}/export-kubeconfig.yaml
   {{play}} -i {{rke2}}/inventory.example.yaml {{rke2}}/preflight.yaml --tags inventory
 

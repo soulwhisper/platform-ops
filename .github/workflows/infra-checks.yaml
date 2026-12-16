@@ -38,3 +38,6 @@ jobs:
 
       - name: Verify AMD64 and ARM64 release digests
         run: just check-release
+
+      - name: Build and test an extracted field pack
+        run: bash .github/scripts/field-pack.sh v0.0.0

@@ -1,0 +1,54 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+# yamllint disable rule:truthy
+
+name: Release field pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (vMAJOR.MINOR.PATCH)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          version: "2026.12.8"
+      - name: Validate release pins and build field pack
+        run: |
+          just check-release
+          bash .github/scripts/field-pack.sh "$TAG"
+      - name: Publish field pack and generated release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            echo 'Tag already exists; choose a new version.' >&2
+            exit 1
+          fi
+          version=$(yq -er '.rke2_releases.amd64.version' infrastructure/rke2/version.yaml)
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "platform-ops $TAG" \
+            --generate-notes --notes "Download platform-ops-$TAG.tar.gz and its .sha256 file, not the source archives. Includes RKE2 $version for AMD64 and ARM64. Follow docs/deployment/rke2.md inside the pack. Container images and OS packages are not included." \
+            "dist/platform-ops-$TAG.tar.gz" "dist/platform-ops-$TAG.tar.gz.sha256"

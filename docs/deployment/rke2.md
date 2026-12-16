@@ -4,6 +4,30 @@ Start with three fresh, already installed Linux VMs. The playbooks do not
 create VMs, install an OS, manage DNS or reconfigure firewalls. No ESXi or
 other provider credentials are needed.
 
+## Field installation
+
+Download the field pack and its checksum from the same trusted release.
+Set `TAG` to that release's version. From the download directory:
+
+```sh
+TAG=v0.1.0
+sha256sum -c "platform-ops-$TAG.tar.gz.sha256" &&
+  tar -xzf "platform-ops-$TAG.tar.gz" &&
+  cd "platform-ops-$TAG"
+```
+
+Stop if verification fails. Keep the hidden `.mise.toml` and `.cache/`
+when moving the extracted directory. Both RKE2 architectures are bundled.
+Controller tools, Python dependencies, Ubuntu packages and container images
+still require separate access or pre-staging. Follow the steps below from
+the extracted directory instead of a repository checkout. Keep your private
+inventory separate from release assets and never publish a used directory.
+
+Maintainers: after merging, select **Actions → Release field pack → Run
+workflow** on `main` and enter a new `vMAJOR.MINOR.PATCH` tag. The workflow
+publishes the verified archive, checksum and GitHub-generated release notes
+for that commit. A release does not deploy or upgrade servers.
+
 ## Prepare the machines
 
 Use Ubuntu Server 24.04 LTS as the starting image. Choose a starting size
