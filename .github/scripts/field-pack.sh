@@ -84,11 +84,21 @@ reject_route 'Select edge and multica' edge
 reject_route 'Select edge and multica' multica
 yq 'del(.infra.values.multica.backend.config)' platform/site.example.yaml > "$WORK/site/site.yaml"
 reject_route 'multica.backend.config.appUrl' edge multica
-for host in other.example.org apps.example.org a.b.apps.example.org; do
-  HOST="$host" yq '.infra.values.multica.backend.config.appUrl = ("https://" + strenv(HOST))' \
+yq 'del(.infra.values.edge.domain)' platform/site.example.yaml > "$WORK/site/site.yaml"
+reject_route 'infra.values.edge.domain' edge multica
+
+reject_url() {
+  APP_URL="$1" yq '.infra.values.multica.backend.config.appUrl = strenv(APP_URL)' \
     platform/site.example.yaml > "$WORK/site/site.yaml"
-  reject_route 'Gateway certificate' edge multica
+  reject_route "$2" edge multica
+}
+for host in other.example.org apps.example.org a.b.apps.example.org; do
+  reject_url "https://$host" 'Gateway certificate'
 done
+for url in http://multica.apps.example.org https://multica.apps.example.org:8443 https://user@multica.apps.example.org; do
+  reject_url "$url" 'HTTPS on port 443 without credentials'
+done
+reject_url 'https://multica.apps.example.org:invalid' 'Invalid Multica appUrl'
 for role in infra gpu; do
   just images "$role" | cmp - "platform/$role.images.txt"
 done
