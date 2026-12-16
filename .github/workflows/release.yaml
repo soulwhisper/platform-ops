@@ -64,5 +64,5 @@ jobs:
           fi
           version=$(yq -er '.rke2_releases.amd64.version' infrastructure/rke2/version.yaml)
           gh release create "$TAG" --target "$GITHUB_SHA" --title "platform-ops $TAG" \
-            --generate-notes --notes "Download platform-ops-$TAG.tar.gz and its .sha256 file, not the source archives. Includes RKE2 $version for AMD64 and ARM64. Follow docs/deployment/rke2.md inside the pack. Container images and OS packages are not included." \
+            --generate-notes --notes "Download platform-ops-$TAG.tar.gz and its .sha256 file, not the source archives. Includes Talos provisioning, RKE2 $version for AMD64 and ARM64, verified Helm charts and dashboards. Start at docs/README.md. Machine images, container images and OS packages are not included." \
             "dist/platform-ops-$TAG.tar.gz" "dist/platform-ops-$TAG.tar.gz.sha256"

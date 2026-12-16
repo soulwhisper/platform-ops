@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: platform-nodes
+    files: [boards/nodes.json]
+  - name: platform-kubernetes
+    files: [boards/kubernetes.json]
+  - name: platform-network
+    files: [boards/network.json]
+  - name: platform-storage
+    files: [boards/storage.json]
+  - name: platform-postgres
+    files: [boards/postgres.json]

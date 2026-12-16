@@ -49,6 +49,9 @@
         server_config: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') | from_yaml }}"
       ansible.builtin.assert:
         that:
+          - server_config.cni == 'cilium'
+          - server_config['disable-kube-proxy'] is true
+          - server_config['embedded-registry'] is true
           - server_config['node-name'] == inventory_hostname
           - server_config['node-ip'] == ansible_host
           - rke2_address in server_config['tls-san']
@@ -58,3 +61,17 @@
             if inventory_hostname == rke2_seed else
             (server_config.server == 'https://' ~ rke2_address ~ ':9345' and
              server_config['token-file'] == '/etc/rancher/rke2/server-token')
+
+    - name: Require Cilium to bootstrap against the local API before Service routing exists
+      run_once: true
+      vars:
+        chart: "{{ lookup('ansible.builtin.file', 'rke2-cilium-config.yaml') | from_yaml }}"
+        settings: "{{ chart.spec.valuesContent | from_yaml }}"
+      ansible.builtin.assert:
+        that:
+          - chart.kind == 'HelmChartConfig'
+          - chart.metadata.name == 'rke2-cilium'
+          - chart.metadata.namespace == 'kube-system'
+          - settings.kubeProxyReplacement is true
+          - settings.k8sServiceHost == 'localhost'
+          - settings.k8sServicePort == '6443'

@@ -1,14 +1,15 @@
 # Prepare the RKE2 hosts
 
-Use Ubuntu Server 24.04 LTS as the starting image. Choose a starting size
+Use Ubuntu Server 22.04 LTS for the RKE2 GPU cluster. These sizes cover
+the Kubernetes baseline, not accelerator workloads. Choose a starting size
 for **each of the three VMs**. These are planning estimates, not measured
 capacity or profiles that Ansible provisions.
 
-| Workload | vCPU per VM | RAM per VM | OS disk | RKE2 disk | Optional workload disk | Total VM RAM |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bootstrap and network tests | 4 | 8 GiB | 80 GiB | On OS disk | None | 24 GiB |
-| Shared services lab | 6 | 16 GiB | 60 GiB | 150 GiB | 200 GiB | 48 GiB |
-| Data-heavy integration tests | 8 | 32 GiB | 80 GiB | 250 GiB | 500 GiB | 96 GiB |
+| Workload | vCPU per VM | RAM per VM | OS disk | RKE2 disk | Total VM RAM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bootstrap and network tests | 4 | 8 GiB | 80 GiB | On OS disk | 24 GiB |
+| Shared services lab | 6 | 16 GiB | 60 GiB | 150 GiB | 48 GiB |
+| Data-heavy integration tests | 8 | 32 GiB | 80 GiB | 250 GiB | 96 GiB |
 
 Start with the first row for Kubernetes alone. Increase RAM before adding
 databases or monitoring; size workload storage separately for retained data.
@@ -29,9 +30,9 @@ optional and must be provisioned and mounted **before the first bootstrap**:
   `rke2-server.service` depend on the mount with
   `RequiresMountsFor=/var/lib/rancher/rke2` in a systemd `[Unit]` drop-in.
   Verify with `findmnt --mountpoint /var/lib/rancher/rke2` after a reboot.
-- For local application volumes, use a separate mount such as `/srv/data`
-  and configure the storage provisioner to use it. Skip this disk for
-  external CSI storage. Bootstrap does not format disks or create a StorageClass.
+- Request persistent application volumes through the site's enterprise CSI
+  driver. Confirm capacity, access modes and snapshot support with the
+  storage team. Bootstrap does not format disks or create a StorageClass.
 
 Separate virtual disks on one datastore isolate capacity, not physical
 failures or necessarily I/O contention. Never mount an empty disk over an
@@ -63,11 +64,30 @@ initialized server's data directory.
 | Servers | Registration endpoint and servers | TCP 9345 (supervisor), 6443 (API) |
 | Server peers | Each other | TCP 2379–2381 (etcd), 10250 (kubelet) |
 | Server peers | Each other | UDP 8472 (Cilium VXLAN), TCP 4240 and ICMP echo (health) |
+| Server peers | Each other | TCP 5001 and 9345 (embedded image distribution) |
 
 Keep etcd and VXLAN on the private network. Allow forwarded pod traffic.
 Review the [RKE2 requirements](https://docs.rke2.io/install/requirements)
 for optional features such as NodePort. Preflight cannot prove connectivity
 between services that have not started yet.
+
+## Standalone Ascend servers
+
+Use Ubuntu Server 22.04 LTS for standalone Ascend NPU servers, not Fusion
+or SuperNode systems. Select the RKE2 archive by host CPU (AMD64 or ARM64),
+not by accelerator model. Preserve the vendor-approved kernel and confirm
+that it supports Cilium eBPF Service routing, including socket load balancing.
+Do not upgrade the kernel independently of the Ascend driver support matrix.
+
+For a vendor-prepared host, use `rke2_prepare_os: false` only after meeting
+the prerequisites below. Verify `npu-smi info` before and after host setup.
+The site supplies compatible firmware, drivers, container runtime integration
+and a device plugin. Verify advertised NPU resources and run a test workload
+before accepting accelerator support. Node readiness alone is insufficient.
+
+The inventory describes exactly three schedulable **servers**. Only include
+an Ascend machine there if it should also run etcd and the control plane.
+Dedicated accelerator workers require separate enrollment.
 
 ## Other Linux images
 
