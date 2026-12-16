@@ -15,6 +15,10 @@ lint:
   {{play}} -i {{rke2}}/inventory.example.yaml --syntax-check {{rke2}}/bootstrap.yaml {{rke2}}/export-kubeconfig.yaml
   {{play}} -i {{rke2}}/inventory.example.yaml {{rke2}}/preflight.yaml --tags inventory
 
+# Checkout only: check default and site-managed mirror joins without SSH
+check-mirrors:
+  {{play}} -i {{rke2}}/inventory.example.yaml .github/scripts/mirror-check.yaml
+
 # Compare both pinned tarball digests with the upstream GitHub release
 check-release:
   {{play}} -i {{rke2}}/inventory.example.yaml {{rke2}}/check-release.yaml
@@ -49,8 +53,9 @@ render role *args:
   {{platform}} render "$@"
 
 # List image references visible in rendered manifests
-images role site='':
-  {{platform}} images {{quote(role)}} {{if site == '' {''} else {quote(site)}}}
+[positional-arguments]
+images role *args:
+  {{platform}} images "$@"
 
 # Validate the site and apply releases to its explicit kubeconfig
 [positional-arguments]

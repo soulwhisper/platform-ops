@@ -4,7 +4,7 @@ Use three fresh machines booted from **Talos v1.14.8** installation media.
 This is a first install, not an upgrade or recovery command. Configure unique
 hostnames, DHCP reservations, DNS, NTP and a reachable TCP load balancer on
 6443 with the three servers as backends. Permit controller access to TCP
-50000 and 6443. Follow [Talos network requirements](https://docs.siderolabs.com/talos/)
+50000 and 6443. Follow [Talos 1.14 network requirements](https://docs.siderolabs.com/talos/v1.14/learn-more/talos-network-connectivity)
 for internode traffic. Reserve the Talos default pod and service CIDRs
 `10.244.0.0/16` and `10.96.0.0/12` separately from the GPU cluster.
 
@@ -24,7 +24,8 @@ cp platform/site.example.yaml "$SITE/site.yaml"
 
 Edit both private files. Set the same infra API URL in each. Enter the three
 maintenance IPs and their TLS fingerprints verified from a trusted console.
-Check the target disk on **each** machine. Render once, review the generated
+Check the target disk on **each** machine and replace `disk: null` with the
+verified common device path. Render once, review the generated
 configuration locally and back up `$SITE/infra/talos` as a secret. Do not
 regenerate identities to recover a partial installation.
 

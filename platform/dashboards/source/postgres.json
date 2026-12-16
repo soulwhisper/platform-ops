@@ -37,7 +37,7 @@
     },
     {
       "id": 2,
-      "title": "Active connections",
+      "title": "Backend connections",
       "type": "timeseries",
       "gridPos": {
         "x": 12,
@@ -51,7 +51,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (pod,datname) (cnpg_backends_total)",
+          "expr": "sum by (cluster,namespace,pod,datname) (cnpg_backends_total)",
           "refId": "A"
         }
       ],

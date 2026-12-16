@@ -1,6 +1,6 @@
 {
   "uid": "platform-nodes",
-  "title": "Node capacity",
+  "title": "Node CPU usage and available memory",
   "schemaVersion": 39,
   "refresh": "1m",
   "time": {

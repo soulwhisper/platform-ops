@@ -85,16 +85,8 @@
       no_log: true
       when: rke2_registries.stat.exists
 
-    - name: Require explicit mirror entries for peer distribution
-      ansible.builtin.assert:
-        that:
-          - rke2_registries.stat.exists
-          - mirrors is mapping and mirrors | length > 0
-        fail_msg: Configure approved mirrors in registries.yaml before enabling RKE2 P2P.
-      vars:
-        mirrors: "{{ (rke2_registry_settings.content | b64decode | from_yaml).mirrors | default({}) }}"
-      when: rke2_registries.stat.exists or rke2_member.stat.exists
-      no_log: true
+    - name: Compare the effective P2P policy before configuring any server
+      ansible.builtin.import_tasks: tasks/registry-policy.yaml
 
     - name: Check for site-managed Cilium settings
       ansible.builtin.stat:

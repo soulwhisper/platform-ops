@@ -96,10 +96,11 @@ chart's Grafana and default dashboards. Provision VictoriaMetrics as the
 Prometheus-compatible data source through `GrafanaDatasource`. Provision
 VictoriaLogs separately with its Grafana data source plugin.
 
-- **Release maintainers:** pin reviewed JSON sources in `vendir.yml` and
-  `vendir.lock.yml`. Check redistribution rights and bundle the resolved JSON
-  alongside its source metadata. Cover node capacity, Kubernetes workloads,
-  network health, storage and PostgreSQL. No dashboard download at install time.
+- **Release maintainers:** the five boards in `platform/dashboards/source/`
+  are original [MIT-licensed](../../LICENSE) sources pinned by the release
+  revision. Vendir stages local files; its directory lock does not hash them.
+  The pack includes their `platform/dashboards/SHA256SUMS`. For any future
+  external board, pin its upstream revision and digest and include its license.
 - **Provisioning:** use Kustomize `configMapGenerator` with `disableNameSuffixHash: true`.
   Group dashboards with `GrafanaFolder` and reference each JSON key through
   `GrafanaDashboard.spec.configMapRef`. Map dashboard inputs to VictoriaMetrics.

@@ -186,3 +186,6 @@ multica:
     ingress: {enabled: false}
     backend:
       config: {allowSignup: false, doNotTrack: '1'}
+multica-route:
+  namespace: servitor-apps
+  chart: resources

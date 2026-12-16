@@ -1,0 +1,49 @@
+---
+- name: Exercise P2P policy without connecting to servers
+  hosts: rke2_servers
+  gather_facts: false
+  # Rescue only the peers rejected in the negative case, not the healthy seed.
+  any_errors_fatal: false
+  vars:
+    rke2_member:
+      stat:
+        exists: "{{ inventory_hostname == rke2_seed }}"
+    rke2_registries:
+      stat:
+        exists: "{{ inventory_hostname == rke2_seed or provisioned }}"
+    rke2_registry_settings:
+      content: "{{ {'mirrors': policy, 'configs': {inventory_hostname: {}}} | to_json | b64encode }}"
+  tasks:
+    - name: Accept matching mirrors with different host-specific settings
+      ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+      vars:
+        provisioned: true
+        policy: {registry.example.org: {}}
+
+    - name: Allow an unstaged peer when the seed uses the public defaults
+      ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+      vars:
+        provisioned: false
+        policy: "{{ rke2_default_mirrors }}"
+
+    - name: Reject an unstaged peer when the seed restricts registry access
+      vars:
+        provisioned: false
+        policy: {registry.example.org: {}}
+      block:
+        - name: Check restricted mirrors
+          ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+      rescue:
+        - name: Only the peers must fail the seed policy assertion
+          ansible.builtin.assert:
+            that:
+              - inventory_hostname != rke2_seed
+              - ansible_failed_result.assertion == 'rke2_peer_mirrors == hostvars[rke2_seed].rke2_peer_mirrors'
+        - name: Record rejection
+          ansible.builtin.set_fact:
+            peer_rejected: true
+
+    - name: Ensure neither peer fell back to the public defaults
+      ansible.builtin.assert:
+        that:
+          - peer_rejected | default(false) == (inventory_hostname != rke2_seed)

@@ -11,9 +11,9 @@ even if all jobs are skipped. Cancelling the workflow stops the final job.
 
 | Check | Local command | Coverage |
 | --- | --- | --- |
-| Lint and render | `just lint` | YAML, Ansible syntax, example inventory and rendered seed and peer configuration |
+| Lint and render | `just lint` and `just check-mirrors` | YAML, Ansible syntax, rendered seed and peer configuration, and P2P join policy |
 | Release digests | `just check-release` | Both archive hashes against GitHub release metadata |
-| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Verify archives, assemble boards, extract, lint, generate Talos config and render both example catalogs offline |
+| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Download and verify RKE2 and Helm archives, assemble boards, extract, lint and generate Talos config. Render both catalogs and compare image lists offline. |
 
 Run these from a checkout with the [controller tools](../deployment/rke2.md#configure-the-controller).
 The packaging script also uses GNU coreutils, tar, curl and Mike Farah's

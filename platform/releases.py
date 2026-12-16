@@ -29,6 +29,9 @@ def verify(file, digest):
 
 
 def archive(pin):
+    url = pin['chart']
+    if url.startswith('https://') and not url.endswith(f"-{pin['version']}.tgz"):
+        sys.exit(f'Chart URL and locked version disagree: {url}')
     return CACHE / (pin['sha256'] + '.tgz')
 
 
@@ -73,6 +76,12 @@ def plan(role, site, selected):
                 sys.exit(f'Enable {name} in the site configuration first')
             continue
         overlay = site['values'].get(name, {})
+        if name == 'multica-route':
+            if skipped & {'edge', 'multica'}:
+                if name in selected:
+                    sys.exit('Multica routing requires edge and multica')
+                continue
+            overlay = {'appUrl': site['values']['multica']['backend']['config']['appUrl']}
         if release.get('site') and not overlay:
             sys.exit(f'Site values required: {name}')
         if name == 'external-dns' and not (overlay.get('domainFilters') and overlay.get('txtOwnerId')):
@@ -170,9 +179,11 @@ def main():
     commands.add_parser('prepare')
     for command in ('install', 'render', 'images'):
         sub = commands.add_parser(command)
-        sub.add_argument('role', choices=['infra', 'gpu'])
-        sub.add_argument('site', type=Path, nargs='?')
-        sub.add_argument('names', nargs='*')
+        roles = sub.add_subparsers(dest='role', required=True)
+        for role in ('infra', 'gpu'):
+            target = roles.add_parser(role)
+            target.add_argument('site' if command == 'install' else '--site', type=Path)
+            target.add_argument('names', nargs='*')
     args = parser.parse_args()
     if args.command == 'prepare':
         prepare()

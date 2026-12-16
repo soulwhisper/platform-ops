@@ -26,6 +26,8 @@ infra:
       database: authentik
       size: 20Gi
       instances: 3
+      retentionPolicy: 30d
+      schedule: '0 0 2 * * *'
       backupPath: s3://backup-example/infra/authentik
       endpoint: https://backup.example.org
     observability:

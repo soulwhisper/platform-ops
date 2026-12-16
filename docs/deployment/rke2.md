@@ -80,8 +80,11 @@ Allow TCP 5001 and 9345 between peers. Fresh nodes share cached images from
 `docker.io`, `registry.k8s.io`, `quay.io` and `ghcr.io`. Registry access is
 shared within the cluster: pre-stage a root-only `registries.yaml` with a
 narrower `mirrors` allowlist on every server if these sources include
-private images. Ansible preserves existing files and rejects empty mirror
-sets. Use immutable image digests; an external registry or preload must
+private images. Preflight compares each effective `mirrors` map with the
+seed, including endpoints and rewrites. A fresh peer missing a custom
+policy fails before host changes. Credentials under `configs` may differ.
+Ansible preserves existing files and rejects empty mirror sets. Use
+immutable image digests; an external registry or preload must
 supply each first copy.
 
 Each server must pass local API readiness and reach `Ready` before the next

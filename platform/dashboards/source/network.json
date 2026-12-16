@@ -51,7 +51,7 @@
       },
       "targets": [
         {
-          "expr": "rate(node_network_receive_errs_total[5m])",
+          "expr": "sum by (cluster, instance) (rate(node_network_receive_errs_total{device!~\"lo|lxc.*|cilium_.*|veth.*\"}[5m]))",
           "refId": "A"
         }
       ],

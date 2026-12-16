@@ -53,12 +53,7 @@
     - name: Share public upstream images unless the site supplies registries.yaml
       ansible.builtin.copy:
         dest: /etc/rancher/rke2/registries.yaml
-        content: |
-          mirrors:
-            docker.io: {}
-            registry.k8s.io: {}
-            quay.io: {}
-            ghcr.io: {}
+        content: "{{ {'mirrors': rke2_default_mirrors} | to_nice_yaml }}"
         owner: root
         group: root
         mode: '0600'

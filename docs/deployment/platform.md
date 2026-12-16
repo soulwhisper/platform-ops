@@ -23,10 +23,14 @@ rendered logs. The catalogs define installation order:
 [infra](../../platform/infra.yaml) and [gpu](../../platform/gpu.yaml).
 
 ```sh
-just render infra "$SITE" > "$SITE/infra/rendered.yaml"
-just images infra "$SITE"
-just images gpu "$SITE"
+just render infra --site "$SITE" > "$SITE/infra/rendered.yaml"
+just images infra --site "$SITE"
+just images gpu --site "$SITE"
 ```
+
+Omit `--site` to use the examples, including optional charts. Append release
+names to limit output, for example `just render infra cilium`. Installation
+always requires a private site directory.
 
 `images` lists literal image fields, not images chosen dynamically by operators.
 Also stage Talos/RKE2 images, kgateway proxies, database, backup, VolSync mover,
@@ -52,6 +56,11 @@ and restrict write access. Provide a default enterprise CSI StorageClass.
 
 Build the Grafana image on a connected machine with `docker build -t "$GRAFANA_IMAGE" platform/dashboards` and publish it to your external registry. Set `observability.grafanaImage` to that image. Supply any required registry pull credentials. The [Dockerfile](../../platform/dashboards/Dockerfile) verifies the VictoriaLogs plugin ZIP. Keep custom boards under different UIDs and folders.
 
+The first CNPG backup starts immediately. Set `postgres.retentionPolicy`
+(default `30d`) and `postgres.schedule` (six fields including seconds,
+default `0 0 2 * * *`) under `infra.values`. Confirm that the first backup
+completed before attempting a restore.
+
 ## Apply and check
 
 ```sh
@@ -61,6 +70,8 @@ just install gpu "$SITE"
 
 The installer validates and renders selected charts before making Helm changes.
 To stage only specific releases, append names, for example `just install infra "$SITE" cert-manager trust-manager`. Include their dependencies first.
+`multica-route` follows `multica` in `servitor-apps` and derives its hostname
+from `backend.config.appUrl`. Skipping `edge` or `multica` omits the route.
 Wait for operator-managed resources separately: Helm success does not imply
 PostgreSQL, Gateways or dashboards are ready. Follow the [acceptance checks](../design/core.md#installation-order-and-acceptance).
 

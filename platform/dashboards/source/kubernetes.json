@@ -10,7 +10,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Unavailable replicas",
+      "title": "Unavailable Deployment replicas",
       "type": "timeseries",
       "gridPos": {
         "x": 0,

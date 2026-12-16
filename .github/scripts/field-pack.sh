@@ -17,7 +17,7 @@ cp --parents LICENSE README.md .mise.toml .yamllint.yaml ansible.cfg justfile \
   platform/dashboards/{Dockerfile,kustomization.yaml,vendir.yml,vendir.lock.yml} \
   platform/dashboards/source/{nodes,kubernetes,network,storage,postgres}.json \
   "$RKE2"/{bootstrap,check-release,export-kubeconfig,inventory-check,inventory.example,preflight,verify,version}.yaml \
-  "$RKE2"/group_vars/rke2_servers.yaml "$RKE2"/tasks/{install,package,ubuntu}.yaml \
+  "$RKE2"/group_vars/rke2_servers.yaml "$RKE2"/tasks/{install,package,registry-policy,ubuntu}.yaml \
   "$RKE2"/files/rke2-cilium-config.yaml "$RKE2"/templates/config.yaml.j2 "$PACK"
 
 for arch in amd64 arm64; do
@@ -33,6 +33,7 @@ done
   cd "$PACK"
   export MISE_TRUSTED_CONFIG_PATHS="$PACK"
   just charts
+  sha256sum platform/dashboards/source/*.json > platform/dashboards/SHA256SUMS
   for role in infra gpu; do
     UV_OFFLINE=1 just images "$role" > "platform/$role.images.txt"
     test -s "platform/$role.images.txt"
@@ -48,8 +49,27 @@ cd "$WORK/test/$NAME"
 export MISE_TRUSTED_CONFIG_PATHS="$PWD"
 just lint
 mkdir -p "$WORK/site/infra"
+sha256sum -c platform/dashboards/SHA256SUMS
 cp infrastructure/talos/inventory.example.yaml "$WORK/site/infra/talos.yaml"
+if just talos render "$WORK/site" 2>"$WORK/disk-error"; then
+  echo 'Refusing a field pack with an implicit Talos disk' >&2
+  exit 1
+fi
+grep -q 'Set disk' "$WORK/disk-error"
+yq '.disk = "/dev/disk/by-id/ci-render-only"' infrastructure/talos/inventory.example.yaml > "$WORK/site/infra/talos.yaml"
 just talos render "$WORK/site"
+export UV_OFFLINE=1
+just render infra edge > "$WORK/edge.yaml"
+if grep -q '^kind: HTTPRoute$' "$WORK/edge.yaml"; then
+  echo 'The edge release must not depend on application namespaces' >&2
+  exit 1
+fi
+yq '.infra.values.postgres.schedule = "0 30 3 * * *" | .infra.values.postgres.retentionPolicy = "14d"' \
+  platform/site.example.yaml > "$WORK/site/site.yaml"
+just render infra --site "$WORK/site" postgres multica-route > "$WORK/site-resources.yaml"
+yq -e 'select(.kind == "ObjectStore") | .spec.retentionPolicy == "14d"' "$WORK/site-resources.yaml"
+yq -e 'select(.kind == "ScheduledBackup") | .spec.immediate and .spec.schedule == "0 30 3 * * *"' "$WORK/site-resources.yaml"
+yq -e 'select(.kind == "HTTPRoute") | .spec.hostnames[0] == "multica.apps.example.org"' "$WORK/site-resources.yaml"
 for role in infra gpu; do
-  UV_OFFLINE=1 just images "$role" | cmp - "platform/$role.images.txt"
+  just images "$role" | cmp - "platform/$role.images.txt"
 done

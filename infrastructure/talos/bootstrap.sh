@@ -25,8 +25,9 @@ if [[ $phase != render ]]; then
 fi
 case $phase in
   render)
-    disk=$(yq -er '.disk' "$inventory")
-    [[ $disk == /dev/* && ! -e $KUBECONFIG ]] || exit 1
+    disk=$(yq -r '.disk' "$inventory")
+    [[ $disk == /dev/?* ]] || { echo 'Set disk to the verified /dev/ path on all three machines' >&2; exit 1; }
+    [[ ! -e $KUBECONFIG ]] || exit 1
     mkdir -m 700 "$state"
     talosctl gen config infra "$endpoint" --output "$state" --output-types controlplane,talosconfig \
       --talos-version "$version" --kubernetes-version "$kubernetes" --install-disk "$disk" \

@@ -35,6 +35,8 @@ jobs:
 
       - name: Lint YAML, check Ansible syntax and render example servers
         run: just lint
+      - name: Check default, staged and missing peer mirror policies
+        run: just check-mirrors
 
   release-digests:
     name: Infra Checks - Release digests
