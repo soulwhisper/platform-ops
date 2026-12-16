@@ -24,8 +24,6 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -35,13 +33,29 @@ jobs:
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           version: "2026.12.8"
-      - name: Validate release pins and build field pack
-        run: |
-          just check-release
-          bash .github/scripts/field-pack.sh "$TAG"
+      - name: Generate read-only App token
+        uses: actions/create-github-app-token@v3
+        id: read-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+      - name: Validate release pins
+        env:
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+        run: just check-release
+      - name: Build field pack
+        run: bash .github/scripts/field-pack.sh "$TAG"
+      - name: Generate release App token
+        uses: actions/create-github-app-token@v3
+        id: release-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
       - name: Publish field pack and generated release notes
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
         run: |
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
           if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then

@@ -1,50 +1,25 @@
 # platform-ops
 
-A reproducible AI infrastructure stack for shared services, model engineering,
-agent workflows and heterogeneous compute.
+Ansible bootstraps three Linux VMs as a schedulable RKE2 control plane
+with embedded etcd and Cilium. The current release prepares Kubernetes for
+shared AI infrastructure; it does not install platform or AI services.
 
 ## Field deployment
 
 Download `platform-ops-vX.Y.Z.tar.gz` and its `.sha256` file from
 [Releases](https://github.com/soulwhisper/platform-ops/releases), not the
-automatic source archives. [Verify and extract the pack](docs/deployment/rke2.md#field-installation)
-on the Ansible controller. No Git checkout or sync is required.
+source archives. The pack includes the AMD64 and ARM64 RKE2 tarballs.
+[Start here](docs/deployment/rke2.md#field-installation) to deploy without
+a Git checkout. OS packages and container images are separate.
 
-## RKE2 bootstrap
+## Guides
 
-Ansible turns three existing Ubuntu Server LTS VMs into one Kubernetes
-cluster. Each server runs the control plane and embedded etcd and can also
-schedule workloads. RKE2 provides Cilium and kube-proxy. No separate worker,
-external datastore or hypervisor API is required.
-
-Start with the [deployment guide](docs/deployment/rke2.md) for VM sizes,
-disk layouts, networking and SSH. The controller caches the pinned RKE2
-package and distributes it over SSH by default. A separate HTTP(S) mirror
-can serve it directly to the VMs instead. From the repository root:
-
-```sh
-mise trust
-mise install
-just lint
-cp -n infrastructure/rke2/inventory.example.yaml infrastructure/rke2/inventory.yaml
-# Edit inventory.yaml with your SSH user, three VM addresses and optional VIP.
-just preflight
-```
-
-`just bootstrap` **changes all three machines**. It prepares Ubuntu, installs
-the pinned release, initializes the first server, joins the other two in
-order and verifies the cluster. Use `just verify` for a read-only recheck.
-`just kubeconfig` explicitly exports local admin credentials.
-
-## Scope
-
-This repository targets disposable validation environments. Three VMs on
-one physical host share a failure domain. Neither host-level availability
-nor production capacity can be inferred from this setup.
-
-The current boundary is a Ready Kubernetes cluster. Flux-managed core
-services, shared platform services and AI integrations are subsequent layers,
-not part of bootstrap. Keep private inventories, credentials, production
-overlays and model-processing code outside the public deployment sources.
+| Area | Guide |
+| --- | --- |
+| Design | [RKE2 baseline and stage-two component decisions](docs/design/core.md) |
+| Deployment | [VM sizing, disks and networking](docs/deployment/hosts.md) |
+| Deployment | [Private inventory, package mirror and API endpoint](docs/deployment/inventory.md) |
+| Deployment | [Field installation, bootstrap, verification and recovery](docs/deployment/rke2.md) |
+| DevOps | [Required CI check, Renovate and release publishing](docs/devops/releases.md) |
 
 [MIT license](LICENSE)
