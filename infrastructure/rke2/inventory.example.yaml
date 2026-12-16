@@ -1,0 +1,16 @@
+---
+rke2_servers:
+  vars:
+    ansible_user: ubuntu
+    # Optional: let VMs download from a mirror instead of the Ansible controller.
+    # rke2_package_mirror: https://packages.example.org/rke2
+    # Optional: a pre-existing TCP load balancer or VIP for ports 9345 and 6443.
+    # rke2_endpoint: api.lab.example.org
+  hosts:
+    # The first host initializes etcd. Keep this order on subsequent runs.
+    cp-01:
+      ansible_host: 192.0.2.11
+    cp-02:
+      ansible_host: 192.0.2.12
+    cp-03:
+      ansible_host: 192.0.2.13

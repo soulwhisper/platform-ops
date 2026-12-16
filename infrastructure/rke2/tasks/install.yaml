@@ -1,0 +1,15 @@
+---
+- name: Stage the verified RKE2 package
+  ansible.builtin.import_tasks: package.yaml
+
+- name: Install RKE2 and its systemd units
+  ansible.builtin.unarchive:
+    src: "{{ rke2_archive_path }}"
+    remote_src: true
+    dest: /usr/local
+    owner: root
+    group: root
+
+- name: Load the installed systemd units
+  ansible.builtin.systemd_service:
+    daemon_reload: true

@@ -1,0 +1,97 @@
+---
+- name: Validate all servers before installing anything
+  ansible.builtin.import_playbook: preflight.yaml
+
+- name: Prepare the hosts and stage RKE2
+  hosts: rke2_servers
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Prepare Ubuntu Server
+      ansible.builtin.import_tasks: tasks/ubuntu.yaml
+      when: rke2_prepare_os | default(true)
+
+    - name: Install the matching release on fresh hosts
+      ansible.builtin.import_tasks: tasks/install.yaml
+      when: not rke2_binary.stat.exists or not rke2_unit.stat.exists
+
+- name: Initialize the first server and join one peer at a time
+  hosts: rke2_servers
+  order: inventory
+  serial: 1
+  any_errors_fatal: true
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the private configuration directory
+      ansible.builtin.file:
+        path: /etc/rancher/rke2
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Check the registration endpoint from the joining host
+      ansible.builtin.wait_for:
+        host: "{{ rke2_address }}"
+        port: 9345
+        timeout: 90
+      when: inventory_hostname != rke2_seed
+
+    - name: Provide peers with the secure server token
+      ansible.builtin.copy:
+        content: "{{ hostvars[rke2_seed].rke2_token.content | b64decode }}"
+        dest: /etc/rancher/rke2/server-token
+        owner: root
+        group: root
+        mode: '0600'
+      when: inventory_hostname != rke2_seed
+      no_log: true
+      diff: false
+
+    - name: Configure the server
+      ansible.builtin.template:
+        src: config.yaml.j2
+        dest: /etc/rancher/rke2/config.yaml
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Enable and start RKE2 without waiting indefinitely for systemd notification
+      ansible.builtin.systemd_service:
+        name: rke2-server
+        enabled: true
+        state: started
+        no_block: true
+
+    - name: Wait for RKE2 to provision the local API client
+      ansible.builtin.wait_for:
+        path: /var/lib/rancher/rke2/bin/kubectl
+        timeout: 600
+
+    - name: Wait for the local API including its datastore readiness check
+      ansible.builtin.command: "{{ rke2_kubectl }} --request-timeout=5s get --raw=/readyz"
+      register: rke2_api
+      until: rke2_api.rc == 0 and rke2_api.stdout == 'ok'
+      retries: 90
+      delay: 5
+      changed_when: false
+
+    - name: Wait for node registration before checking CNI readiness
+      ansible.builtin.command: "{{ rke2_kubectl }} wait node/{{ inventory_hostname }} --for=create --timeout=300s"
+      changed_when: false
+
+    - name: Require a Ready node before proceeding to the next server
+      ansible.builtin.command: "{{ rke2_kubectl }} wait node/{{ inventory_hostname }} --for=condition=Ready --timeout=600s"
+      changed_when: false
+
+    - name: Read the generated token from the initialized seed
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/rke2/server/token
+      register: rke2_token
+      when: inventory_hostname == rke2_seed
+      no_log: true
+
+- name: Check the assembled control plane
+  ansible.builtin.import_playbook: verify.yaml

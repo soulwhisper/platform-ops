@@ -1,0 +1,23 @@
+---
+- name: Validate both release pins
+  ansible.builtin.import_playbook: inventory-check.yaml
+
+- name: Compare pins with GitHub release metadata without contacting servers
+  hosts: rke2_servers[0]
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Read official release assets
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/rancher/rke2/releases/tags/{{ rke2_version | replace('+', '%2B') }}"
+        use_netrc: false
+      register: release
+
+    - name: Verify each tarball digest
+      ansible.builtin.assert:
+        that:
+          - release.json.tag_name == rke2_version
+          - >-
+            release.json.assets | selectattr('name', 'equalto', 'rke2.linux-' ~ item ~ '.tar.gz')
+            | map(attribute='digest') | list == ['sha256:' ~ rke2_releases[item].sha256]
+      loop: "{{ rke2_architectures.values() | list }}"
