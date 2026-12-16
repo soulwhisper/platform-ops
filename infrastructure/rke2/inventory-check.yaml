@@ -14,6 +14,18 @@
         fail_msg: Supply all three servers with distinct ansible_host addresses in rke2_servers.
       run_once: true
 
+    - name: Load release pins for subsequent plays
+      ansible.builtin.include_vars: version.yaml
+
+    - name: Require one stable release and a SHA-256 for every supported architecture
+      ansible.builtin.assert:
+        that:
+          - rke2_version is match('^v\d+\.\d+\.\d+\+rke2r\d+$')
+          - rke2_releases[item].version == rke2_version
+          - rke2_releases[item].sha256 is match('^[a-f0-9]{64}$')
+      loop: "{{ rke2_architectures.values() | list }}"
+      run_once: true
+
     - name: Check node names, IPv4 addresses and the shared registration host
       ansible.builtin.assert:
         that:

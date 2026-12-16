@@ -14,6 +14,10 @@ lint:
   {{play}} -i {{rke2}}/inventory.example.yaml --syntax-check {{rke2}}/bootstrap.yaml {{rke2}}/export-kubeconfig.yaml
   {{play}} -i {{rke2}}/inventory.example.yaml {{rke2}}/preflight.yaml --tags inventory
 
+# Compare both pinned tarball digests with the upstream GitHub release
+check-release:
+  {{play}} -i {{rke2}}/inventory.example.yaml {{rke2}}/check-release.yaml
+
 # Check inventory, SSH, sudo and server prerequisites without changing hosts
 preflight:
   {{play}} {{rke2}}/preflight.yaml

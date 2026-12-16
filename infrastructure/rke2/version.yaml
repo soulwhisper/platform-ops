@@ -1,0 +1,8 @@
+---
+rke2_releases:
+  amd64:
+    version: v1.37.3+rke2r1
+    sha256: 500f3c7721f56b9a7765de6936995138e230022b94dee3b52fd2bec5eaa4eb51
+  arm64:
+    version: v1.37.3+rke2r1
+    sha256: 35d46007bdcffe84a8ecfacce02cf15a133e91a594951168065c248fbe7ed460

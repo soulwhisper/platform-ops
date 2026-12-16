@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track each RKE2 tarball and its release attachment checksum",
+      "managerFilePatterns": ["/^infrastructure/rke2/version\\.yaml$/"],
+      "matchStrings": [
+        "  (?<depType>amd64|arm64):\\s+version: (?<currentValue>v\\d+\\.\\d+\\.\\d+\\+rke2r\\d+)\\s+sha256: (?<currentDigest>[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "rke2-{{{depType}}}",
+      "packageNameTemplate": "rancher/rke2",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+rke2r(?<build>\\d+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["rancher/rke2"],
+      "groupName": "RKE2 server archives",
+      "minimumGroupSize": 2,
+      "automerge": false,
+      "dependencyDashboardApproval": false
+    },
+    {
+      "matchPackageNames": ["rancher/rke2"],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

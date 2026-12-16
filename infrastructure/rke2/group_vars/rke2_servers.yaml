@@ -1,11 +1,8 @@
 ---
-rke2_version: v1.37.3+rke2r1
+rke2_version: "{{ rke2_releases.amd64.version }}"
 rke2_architectures:
   x86_64: amd64
   aarch64: arm64
-rke2_sha256:
-  amd64: 500f3c7721f56b9a7765de6936995138e230022b94dee3b52fd2bec5eaa4eb51
-  arm64: 35d46007bdcffe84a8ecfacce02cf15a133e91a594951168065c248fbe7ed460
 
 rke2_arch: "{{ rke2_architectures[ansible_facts.architecture] }}"
 rke2_archive_path: "/var/cache/rke2-{{ rke2_version }}-{{ rke2_arch }}.tar.gz"

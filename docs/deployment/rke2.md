@@ -107,7 +107,7 @@ reuses the ignored `.cache/rke2/` directory and copies the archive over
 SSH to `/var/cache` on each server needing installation. Only the controller
 needs GitHub release access. To pre-stage the download, put the upstream
 tarball in `.cache/rke2/` as `rke2-<version>-<arch>.tar.gz`, using the
-[exact tag and architecture](../../infrastructure/rke2/group_vars/rke2_servers.yaml)
+[exact tag and architecture](../../infrastructure/rke2/version.yaml)
 (`amd64` or `arm64`). A matching cached file needs no network request.
 
 To distribute from **another host**, set the following under
@@ -167,7 +167,7 @@ any server. Do not run overlapping bootstraps or limit the play to one host.
 
 On Ubuntu, Ansible installs prerequisites, disables swap now and in
 `/etc/fstab`, loads kernel modules and enables IPv4 forwarding. It installs
-[SHA-256-pinned upstream tarballs](../../infrastructure/rke2/group_vars/rke2_servers.yaml)
+[SHA-256-pinned upstream tarballs](../../infrastructure/rke2/version.yaml)
 and enables `rke2-server`. The seed creates the cluster and generates its
 own secure server token. Ansible transfers it over SSH to root-only files on
 the peers. No token belongs in Git or in command-line arguments. The
@@ -197,6 +197,19 @@ kubectl -n kube-system get pods -o wide
 Expect three Ready servers, each with control-plane and etcd roles, and one
 Ready Cilium agent per node. The exported file is a cluster-admin credential
 (mode `0600`); protect it and export it again after certificate renewal.
+
+## Review a release update
+
+Renovate tracks each architecture's version and SHA-256 as a pair in
+[version.yaml](../../infrastructure/rke2/version.yaml). Both pairs belong
+in one PR. Patch and RKE2 revision updates can open automatically; minor
+and major updates require dashboard approval. Do not automerge releases.
+
+Run `just lint` to check that both tags match, then `just check-release`
+to compare both hashes with the official GitHub release assets. Neither
+command connects to the VMs. Refresh any private mirror before deploying.
+New pins affect fresh installs only; bootstrap refuses an installed version
+mismatch rather than performing an upgrade.
 
 ## Retry and recovery boundaries
 

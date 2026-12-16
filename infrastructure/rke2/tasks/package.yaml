@@ -15,7 +15,7 @@
     cached_archive: "{{ rke2_controller_cache }}/{{ rke2_archive_path | basename }}"
   ansible.builtin.get_url:
     url: "{{ release_root }}/{{ rke2_version | replace('+', '%2B') }}/rke2.linux-{{ rke2_arch }}.tar.gz"
-    checksum: "sha256:{{ rke2_sha256[rke2_arch] }}"
+    checksum: "sha256:{{ rke2_releases[rke2_arch].sha256 }}"
     dest: "{{ rke2_archive_path if from_mirror else cached_archive }}"
     mode: '0644'
     timeout: 60
