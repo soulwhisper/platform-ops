@@ -22,7 +22,7 @@
           - ansible_host in ansible_facts.all_ipv4_addresses
           - not (rke2_prepare_os | default(true)) or ansible_facts.distribution == 'Ubuntu'
           - rke2_prepare_os | default(true) or ansible_facts.swaptotal_mb == 0
-        fail_msg: Check sudo, node IP, architecture and the OS preparation requirements in docs/deployment/rke2.md.
+        fail_msg: Check sudo, node IP, architecture and the OS preparation requirements in docs/deployment/hosts.md.
 
     - name: Detect SELinux independently of Python bindings
       ansible.builtin.stat:

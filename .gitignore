@@ -28,8 +28,9 @@ id_ed25519
 *.retry
 *.log
 
-# Unpublished design material
-/docs/design/
+# Publish only reviewed design guides.
+/docs/design/*
+!/docs/design/core.md
 /docs/architecture/
 /docs/adr/
 
