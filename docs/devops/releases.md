@@ -4,8 +4,9 @@
 
 Select **`Infra Checks - Success`** in the branch protection rule for `main`.
 The `Infra-checks` workflow runs on pull requests, merge groups and pushes
-to `main`. Its final job reports each result and requires every dependency
-to succeed. Failed, cancelled or skipped dependencies do not pass.
+to `main`. Its final job lists every dependency and fails only if at least
+one reports `failure`. Jobs skipped by path filters do not block the check,
+even if all jobs are skipped. Cancelling the workflow stops the final job.
 
 | Check | Local command | Coverage |
 | --- | --- | --- |

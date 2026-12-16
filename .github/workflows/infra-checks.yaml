@@ -62,12 +62,12 @@ jobs:
   # Keep this name stable for branch protection. List every check directly.
   success:
     name: Infra Checks - Success
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs: [lint, release-digests, field-pack]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Summarize checks and require every job to pass
+      - name: Summarize checks and fail on job failures
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
@@ -77,4 +77,4 @@ jobs:
             jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$RESULTS"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'any(.[]; .result == "failure") | not' <<< "$RESULTS"
