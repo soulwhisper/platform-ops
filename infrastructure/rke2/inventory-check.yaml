@@ -43,3 +43,18 @@
           - rke2_package_mirror | default('') == hostvars[rke2_seed].rke2_package_mirror | default('')
           - rke2_package_mirror is not defined or rke2_package_mirror is match('^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~-]+)*$')
         fail_msg: Set rke2_package_mirror to a bare HTTP(S) base URL for the group or omit it for controller distribution.
+
+    - name: Validate rendered node identity and seed versus peer registration
+      vars:
+        server_config: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') | from_yaml }}"
+      ansible.builtin.assert:
+        that:
+          - server_config['node-name'] == inventory_hostname
+          - server_config['node-ip'] == ansible_host
+          - rke2_address in server_config['tls-san']
+          - "'token' not in server_config"
+          - >-
+            ('server' not in server_config and 'token-file' not in server_config)
+            if inventory_hostname == rke2_seed else
+            (server_config.server == 'https://' ~ rke2_address ~ ':9345' and
+             server_config['token-file'] == '/etc/rancher/rke2/server-token')
