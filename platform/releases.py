@@ -10,6 +10,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -62,12 +63,38 @@ def prepare():
     (ROOT / 'resources/boards.yaml').write_bytes(boards)
 
 
+def multica_hostname(values):
+    url = values.get('multica')
+    for key in ('backend', 'config', 'appUrl'):
+        url = url.get(key) if isinstance(url, dict) else None
+    if not isinstance(url, str) or not url:
+        sys.exit('Set infra.values.multica.backend.config.appUrl for multica-route')
+    domain = values.get('edge', {}).get('domain')
+    if not isinstance(domain, str) or not domain:
+        sys.exit('Set infra.values.edge.domain for multica-route')
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        sys.exit('Invalid Multica appUrl')
+    if parsed.scheme != 'https' or parsed.username is not None or port not in (None, 443):
+        sys.exit('Multica appUrl must use HTTPS on port 443 without credentials')
+    hostname = parsed.hostname or ''
+    label, _, parent = hostname.partition('.')
+    # The gateway certificate covers exactly one DNS label above the site domain.
+    if parent != domain or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label):
+        sys.exit(f'Multica appUrl must match the Gateway certificate *.{domain} with exactly one label')
+    return hostname
+
+
 def plan(role, site, selected):
     catalog = yaml.safe_load((ROOT / f'{role}.yaml').read_text())
     enabled, skipped = set(site['enable']), set(site['skip'])
     unknown = (enabled | skipped | set(site['values']) | set(selected)) - catalog.keys()
     if unknown or enabled & skipped or set(selected) & skipped:
         sys.exit(f'Unknown or conflicting releases: {unknown | (enabled & skipped) | (set(selected) & skipped)}')
+    if 'multica-route' in selected and not {'edge', 'multica'}.issubset(selected):
+        sys.exit('Select edge and multica together with multica-route')
     for name, release in catalog.items():
         if selected and name not in selected or name in skipped:
             continue
@@ -78,10 +105,8 @@ def plan(role, site, selected):
         overlay = site['values'].get(name, {})
         if name == 'multica-route':
             if skipped & {'edge', 'multica'}:
-                if name in selected:
-                    sys.exit('Multica routing requires edge and multica')
                 continue
-            overlay = {'appUrl': site['values']['multica']['backend']['config']['appUrl']}
+            overlay = {'hostname': multica_hostname(site['values'])}
         if release.get('site') and not overlay:
             sys.exit(f'Site values required: {name}')
         if name == 'external-dns' and not (overlay.get('domainFilters') and overlay.get('txtOwnerId')):

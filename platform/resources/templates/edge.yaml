@@ -62,7 +62,7 @@ kind: HTTPRoute
 metadata: {name: multica}
 spec:
   parentRefs: [{name: applications, namespace: network-system}]
-  hostnames: [{{ required "Set the Multica application URL" (urlParse .Values.appUrl).hostname | quote }}]
+  hostnames: [{{ required "Set the Multica hostname" .Values.hostname | quote }}]
   rules:
     - backendRefs: [{name: multica-frontend, port: 3000}]
 {{- end }}

@@ -70,8 +70,14 @@ just install gpu "$SITE"
 
 The installer validates and renders selected charts before making Helm changes.
 To stage only specific releases, append names, for example `just install infra "$SITE" cert-manager trust-manager`. Include their dependencies first.
-`multica-route` follows `multica` in `servitor-apps` and derives its hostname
-from `backend.config.appUrl`. Skipping `edge` or `multica` omits the route.
+
+When selecting `multica-route`, include both dependencies in the same command:
+`just install infra "$SITE" edge multica multica-route`. A full run omits the
+route if either dependency is skipped. Set `multica.backend.config.appUrl`
+to an HTTPS URL on port 443 exactly one label below `edge.domain`. For
+`apps.example.org`, use `https://multica.apps.example.org`, not the domain
+itself or a nested host such as `team.multica.apps.example.org`.
+
 Wait for operator-managed resources separately: Helm success does not imply
 PostgreSQL, Gateways or dashboards are ready. Follow the [acceptance checks](../design/core.md#installation-order-and-acceptance).
 

@@ -66,10 +66,29 @@ if grep -q '^kind: HTTPRoute$' "$WORK/edge.yaml"; then
 fi
 yq '.infra.values.postgres.schedule = "0 30 3 * * *" | .infra.values.postgres.retentionPolicy = "14d"' \
   platform/site.example.yaml > "$WORK/site/site.yaml"
-just render infra --site "$WORK/site" postgres multica-route > "$WORK/site-resources.yaml"
+just render infra --site "$WORK/site" postgres edge multica multica-route > "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "ObjectStore") | .spec.retentionPolicy == "14d"' "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "ScheduledBackup") | .spec.immediate and .spec.schedule == "0 30 3 * * *"' "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "HTTPRoute") | .spec.hostnames[0] == "multica.apps.example.org"' "$WORK/site-resources.yaml"
+
+reject_route() {
+  local expected=$1
+  shift
+  if just render infra --site "$WORK/site" "$@" multica-route > /dev/null 2>"$WORK/route-error"; then
+    echo 'An invalid Multica route passed release planning' >&2
+    exit 1
+  fi
+  grep -Fq "$expected" "$WORK/route-error" || { cat "$WORK/route-error" >&2; exit 1; }
+}
+reject_route 'Select edge and multica' edge
+reject_route 'Select edge and multica' multica
+yq 'del(.infra.values.multica.backend.config)' platform/site.example.yaml > "$WORK/site/site.yaml"
+reject_route 'multica.backend.config.appUrl' edge multica
+for host in other.example.org apps.example.org a.b.apps.example.org; do
+  HOST="$host" yq '.infra.values.multica.backend.config.appUrl = ("https://" + strenv(HOST))' \
+    platform/site.example.yaml > "$WORK/site/site.yaml"
+  reject_route 'Gateway certificate' edge multica
+done
 for role in infra gpu; do
   just images "$role" | cmp - "platform/$role.images.txt"
 done
