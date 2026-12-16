@@ -42,9 +42,16 @@ This repository targets disposable validation environments. Three VMs on
 one physical host share a failure domain. Neither host-level availability
 nor production capacity can be inferred from this setup.
 
-The current boundary is a Ready Kubernetes cluster. Flux-managed core
-services, shared platform services and AI integrations are subsequent layers,
-not part of bootstrap. Keep private inventories, credentials, production
-overlays and model-processing code outside the public deployment sources.
+Bootstrap stops at a Ready Kubernetes cluster. The
+[stage-two checklist](docs/deployment/rke2.md#stage-two-component-selection)
+lists candidate core services and how to evaluate them before installation.
+Keep private inventories, credentials, production overlays and model-processing
+code outside the public deployment sources.
+
+## Pull request checks
+
+Use **`Infra Checks - Success`** as the single required status check for
+`main`. It summarizes lint and rendering, release digests and the extracted
+field pack. All three must pass, including on documentation-only PRs.
 
 [MIT license](LICENSE)
