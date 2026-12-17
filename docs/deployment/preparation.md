@@ -34,7 +34,7 @@ not applicable with a reason.
   DNS records. Check pod and Service ranges against site routes, VPNs and
   other clusters. Verify forward resolution and synchronized time using site
   DNS and NTP servers. Check the effective MTU including VXLAN overhead.
-- [ ] **Connectivity:** test the [required network paths](hosts.md)
+- [ ] **Connectivity:** test the [required network paths](hosts.md#network-paths)
   in both directions where applicable. For a stable API endpoint, provision
   TCP forwarding on 6443 and 9345 before bootstrap. Confirm the seed can
   serve as the only healthy backend. Exclude internal endpoints and cluster
@@ -63,7 +63,7 @@ services are unavailable. Bootstrap does not configure these backups.
   an owner for failed or stale backups. Test write, read and restore access.
 - [ ] Before accepting persistent workloads, record a recovery exercise with
   the actual elapsed time and recovered data timestamp. See [recovery
-  boundaries](rke2.md).
+  boundaries](rke2.md#retry-and-recovery-boundaries).
 
 ## Air-gapped images and artifacts
 
@@ -122,4 +122,4 @@ requirements for an empty cluster.
   retention, notification contacts and maintenance windows.
 - [ ] **Standalone Ascend:** stage approved Ubuntu 22.04 media, matching
   firmware, driver, runtime integration, device plugin and NPU test image.
-  Check [host compatibility](hosts.md) separately.
+  Check [host compatibility](hosts.md#standalone-ascend-servers) separately.

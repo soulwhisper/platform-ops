@@ -32,9 +32,9 @@ done
 )
 rm -rf "$PACK/kubernetes/dashboards/boards"
 
-archive="$PWD/dist/$NAME.zip"
+dist="$PWD/dist"
+archive="$WORK/$NAME.zip"
 (cd "$WORK" && python3 -m zipfile -c "$archive" "$NAME")
-(cd dist && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
 python3 scripts/offline/bundle.py verify-public "$archive"
 python3 -m zipfile -e "$archive" "$WORK/test"
 cd "$WORK/test/$NAME"
@@ -109,3 +109,6 @@ if just render --site "$WORK/site" > /dev/null 2>"$WORK/profile-error"; then
 fi
 grep -Eq 'observability|external-telemetry' "$WORK/profile-error" || { cat "$WORK/profile-error" >&2; exit 1; }
 just images | cmp - images.txt
+# Publish only the archive that passed verification and the extracted-pack checks.
+mv "$archive" "$dist/"
+(cd "$dist" && sha256sum "$NAME.zip" > "$NAME.zip.sha256")

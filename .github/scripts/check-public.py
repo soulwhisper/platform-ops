@@ -15,6 +15,16 @@ for package, version in re.findall(r'(ansible-core|pyyaml)==([\d.]+)', Path('jus
         raise SystemExit(f'Offline wheels do not match {package}=={version}')
 
 
+zot = Path('examples/ops-01/zot')
+offline = json.loads((zot / 'offline.json').read_text())
+online = json.loads((zot / 'online.json').read_text())
+if offline['http'] != online['http']:
+    raise SystemExit('Zot authentication and access rules must match in both modes')
+for registry in online['extensions']['sync']['registries']:
+    rules = registry.get('content', [])
+    if not rules or any(not re.fullmatch(r'[a-z0-9._/-]+', rule['prefix']) for rule in rules):
+        raise SystemExit('Zot pull-through requires an explicit repository allowlist')
+
 for mode in ('offline', 'online'):
     model = json.loads(subprocess.check_output(
         ['docker', 'compose', '-f', 'examples/ops-01/compose.yaml',
@@ -36,10 +46,11 @@ for line in Path('.github/field-pack.files').read_text().splitlines():
     path = Path(line)
     if path.is_absolute() or '..' in path.parts or path.resolve() != Path.cwd() / path:
         raise SystemExit(f'Unsafe public file: {path}')
-    if path.name in {'.env', 'inventory.yaml', 'kubeconfig', 'secrets.yaml'} or path.suffix in {'.key', '.pem', '.p12'}:
+    if (path.name in {'.env', 'inventory.yaml', 'secrets.yaml', 'talosconfig', 'controlplane.yaml', 'worker.yaml'}
+            or 'kubeconfig' in path.name.lower().split('.') or path.suffix in {'.key', '.pem', '.p12'}):
         raise SystemExit(f'Private path: {path}')
     text = path.read_text()
-    if re.search(r'-----BEGIN [^\n]*PRIVATE KEY-----', text):
+    if re.search(r'-----BEGIN [^\n]*PRIVATE KEY-----|^\s*client-key-data:\s*\S', text, re.M):
         raise SystemExit(f'Private key in {path}')
     if path.suffix == '.md':
         for link in re.findall(r'\]\(([^)\s]+)\)', text):

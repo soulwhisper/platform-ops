@@ -60,8 +60,8 @@ For every target architecture (`amd64` or `arm64`), the controller needs:
 - The cached RKE2 binary above.
 - `offline/rke2/<arch>/rke2-images-core.linux-<arch>.tar.zst` and
   `rke2-images-cilium.linux-<arch>.tar.zst` from the pinned release.
-  Preflight verifies both SHA-256 digests. Bootstrap stages every
-  `*.tar.zst` in that directory on each matching node; never mix releases.
+  Preflight verifies both SHA-256 digests. Bootstrap stages only these two
+  archives on each matching node, not other files in the directory.
 - `offline/debs/<arch>/*.deb` for the [Ubuntu packages](../../infrastructure/rke2/group_vars/all.yaml)
   and all dependencies missing from the target Jammy image. APT uses only
   these local files and already installed packages; it cannot fetch missing
@@ -81,6 +81,8 @@ rke2_registry_ca: /opt/apps/deployment/site/registry-ca.crt
 
 Offline mode defaults to these two hostnames. Setting `rke2_registry`
 explicitly in connected mode also selects the internal-only image policy.
+Connected mode adds no Forgejo endpoint unless you also specify
+`rke2_internal_registry` alongside `rke2_registry`.
 Use bare hosts, optionally with ports. The generated
 [registry configuration](../../infrastructure/rke2/templates/registries.yaml.j2)
 routes public images through Zot with their source host as the first path

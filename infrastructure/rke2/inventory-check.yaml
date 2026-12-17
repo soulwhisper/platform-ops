@@ -53,7 +53,8 @@
           - rke2_registry_host == hostvars[rke2_seed].rke2_registry_host
           - rke2_internal_host == hostvars[rke2_seed].rke2_internal_host
           - rke2_registry_host is match(authority) or (rke2_registry is not defined and not (rke2_offline | default(false)))
-          - rke2_internal_host is match(authority) and rke2_internal_host != rke2_registry_host
+          - rke2_internal_host is match(authority) if rke2_internal_registry is defined or rke2_offline | default(false) else rke2_internal_host == ''
+          - not rke2_internal_host or (rke2_registry_host | length > 0 and rke2_internal_host != rke2_registry_host)
           - rke2_registry_host not in rke2_upstreams and rke2_internal_host not in rke2_upstreams
           - rke2_registry_ca is not defined or (rke2_registry_host | length > 0 and rke2_registry_ca is match('^/'))
           - rke2_extra_upstreams | default([]) | type_debug == 'list'

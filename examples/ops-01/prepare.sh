@@ -4,7 +4,9 @@ set -euo pipefail
 umask 077
 
 [[ $EUID == 0 ]] || { echo 'Run as root' >&2; exit 1; }
-for tool in openssl mkpasswd docker; do command -v "$tool" >/dev/null; done
+for tool in openssl mkpasswd docker; do
+  command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
+done
 docker compose config --quiet
 base=/opt/apps
 services=(caddy chrony forgejo hangar openbao packages postgres seaweedfs step-ca zot)

@@ -30,11 +30,10 @@
     - name: Verify the corresponding offline core and Cilium archives
       vars:
         pins: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/offline/assets.json') | from_json }}"
-        filename: "rke2-images-{{ item.0 }}.linux-{{ item.1 }}.tar.zst"
-        pin: "{{ 'rke2/{arch}/rke2-images-' ~ item.0 ~ '.linux-{arch}.tar.zst' }}"
+        filename: "{{ item.0 | basename | replace('{arch}', item.1) }}"
       ansible.builtin.assert:
         that:
           - >-
             release.json.assets | selectattr('name', 'equalto', filename)
-            | map(attribute='digest') | list == ['sha256:' ~ pins[pin][item.1]]
-      loop: "{{ ['core', 'cilium'] | product(rke2_architectures.values() | list) | list }}"
+            | map(attribute='digest') | list == ['sha256:' ~ pins[item.0][item.1]]
+      loop: "{{ rke2_image_keys | product(rke2_architectures.values() | list) | list }}"

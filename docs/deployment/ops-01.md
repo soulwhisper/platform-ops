@@ -66,12 +66,20 @@ Choose **one** path. This is the prerequisite for hosting the cluster release
 ZIP, not a substitute for importing the RKE2 bundles or workload images.
 
 - With approved connectivity, run `docker compose --profile '*' pull`.
-  To enable Zot pull-through, first set `export ZOT_MODE=online`. The
-  [online config](../../examples/ops-01/zot/online.json) fetches misses for
-  Docker Hub, GHCR, Quay and registry.k8s.io under separate prefixes. For
+  To enable Zot pull-through, set `export ZOT_MODE=online` and persist it in
+  the private operator environment for **every subsequent Compose command**,
+  including in new shells. Otherwise Compose defaults to offline and may
+  recreate Zot without sync. The [online allowlist](../../examples/ops-01/zot/online.json)
+  fetches misses only for selected repositories on Docker Hub, GHCR, Quay
+  and registry.k8s.io under separate prefixes. For
   example `docker.io/library/nginx:1.30.9-alpine` maps to
   `registry.example.internal/docker.io/library/nginx:1.30.9-alpine`.
   Docker Hub limits and upstream access policies still apply.
+  Review new repository names before enabling them; import other images
+  explicitly. Keep `http` authentication and access rules identical in both
+  modes. Anonymous LAN readers can still cache multiple tags. Limit access,
+  set a filesystem quota on `/opt/apps/zot/data` and alert before it fills.
+  Preserve all digests required by approved disconnected releases.
 - For an isolated host, on a **connected machine of the same architecture**
   with the same example revision and Docker tools, run:
 
@@ -90,7 +98,8 @@ ZIP, not a substitute for importing the RKE2 bundles or workload images.
   docker compose --profile '*' config --quiet
   ```
 
-  The script checks archive hashes and image IDs, then renders a local-tag,
+  The script checks archive hashes and the Docker server OS/architecture
+  before loading, then compares the loaded image IDs and renders a local-tag,
   `pull_policy: never` Compose file using the current site's absolute paths.
   This avoids depending on Docker retaining repository digests across
   `save`/`load`. Keep `COMPOSE_FILE` set for **every** subsequent command,
@@ -112,6 +121,13 @@ docker compose exec step-ca step ca health
 
 Expect `.20`, the alias to `ops-01` at `.11`, a selected `^*` time source and
 CA health `ok`. Use `.100` for site DNS and NTP, including on the RKE2 hosts.
+Before HTTPS checks, configure **ops-01 itself** to resolve `example.internal`
+through `.100`. With systemd-resolved, set `LAN` to the active LAN interface
+and run `resolvectl dns "$LAN" 172.19.162.100` and
+`resolvectl domain "$LAN" '~example.internal'`. Persist the equivalent
+per-link DNS and routing domain in the host network configuration. Verify
+`getent ahostsv4 git.example.internal` returns `.11` before continuing.
+Keep CoreDNS forwarding to an independent upstream, not the host resolver.
 The CA challenge uses private Docker aliases; it does not need public DNS,
 port 80 or an exposed signing API. Authenticate the printed SHA-256 fingerprint
 out of band. Distribute `/opt/apps/step-ca/data/certs/root_ca.crt` over a

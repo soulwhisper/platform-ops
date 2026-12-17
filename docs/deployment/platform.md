@@ -4,8 +4,15 @@ Start from the verified ZIP. It contains digest-locked charts in `.cache/charts`
 and the generated dashboard ConfigMaps. From a checkout, first run `just charts`
 on a connected host. This uses Helm, vendir and `kubectl kustomize`; rendering
 and installing use the local archives, not a chart repository. Use the pinned
-Helm and Helmfile tools and Python with PyYAML. Keep the site directory and its
-backups outside the checkout and the ZIP.
+Helm and Helmfile tools, Python 3.14 and PyYAML 6.0.3. Keep the site directory
+and its backups outside the checkout and the ZIP.
+
+**Disconnected controllers:** follow the [offline setup](air-gapped.md) first.
+Prefix every `just` command below with `bash scripts/offline/run.sh`, for example
+`bash scripts/offline/run.sh just render "$SITE"` and
+`bash scripts/offline/run.sh just install "$SITE"`. The launcher sets
+`PLATFORM_OFFLINE=1` to use the bundled `python3` instead of `uv run` and
+prepares the required tools and wheels. Do not run `just charts` offline.
 
 ## Select a site
 

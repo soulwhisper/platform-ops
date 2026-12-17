@@ -14,7 +14,10 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^justfile$/"],
-      "matchStrings": ["(?<depName>ansible-core|pyyaml|yamllint)==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "matchStrings": [
+        "(?<depName>ansible-core|pyyaml)==(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "(?<depName>yamllint)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
       "datasourceTemplate": "pypi"
     },
     {

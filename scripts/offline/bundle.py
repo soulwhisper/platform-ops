@@ -110,7 +110,7 @@ def release(opener, names):
              'scripts/offline/assets.json', allow} <= public, 'Incomplete public release')
     for path in public:
         require(not path.startswith(('offline/', '.cache/', 'site/'))
-                and not re.search(r'(^|/)(\.env(?!\.example$)|inventory\.ya?ml|kubeconfig|secrets?\.|id_rsa|id_ed25519)|\.(key|pem|p12|pfx)$', path, re.I),
+                and not re.search(r'(^|/)(\.env(?!\.example$)|inventory\.ya?ml|kubeconfig|talosconfig|controlplane\.yaml|worker\.yaml|secrets?\.|id_rsa|id_ed25519)|\.kubeconfig(\.|$)|\.(key|pem|p12|pfx)$', path, re.I),
                 f'Private or reserved path: {path}')
     public.update(('images.txt', 'kubernetes/dashboards/SHA256SUMS'))
     if 'kubernetes/resources/boards.yaml' in names:

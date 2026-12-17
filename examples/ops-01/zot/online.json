@@ -21,25 +21,60 @@
       "registries": [
         {
           "urls": ["https://registry-1.docker.io"],
-          "content": [{"prefix": "**", "destination": "/docker.io"}],
+          "content": [
+            {"prefix": "library/nginx", "destination": "/docker.io"},
+            {"prefix": "chrislusf/seaweedfs", "destination": "/docker.io"},
+            {"prefix": "victoriametrics/operator", "destination": "/docker.io"},
+            {"prefix": "victoriametrics/victoria-logs", "destination": "/docker.io"},
+            {"prefix": "victoriametrics/vlagent", "destination": "/docker.io"},
+            {"prefix": "victoriametrics/vmagent", "destination": "/docker.io"}
+          ],
           "onDemand": true,
           "tlsVerify": true
         },
         {
           "urls": ["https://ghcr.io"],
-          "content": [{"prefix": "**", "destination": "/ghcr.io"}],
+          "content": [
+            {"prefix": "cloudnative-pg/cloudnative-pg", "destination": "/ghcr.io"},
+            {"prefix": "cloudnative-pg/plugin-barman-cloud", "destination": "/ghcr.io"},
+            {"prefix": "goauthentik/server", "destination": "/ghcr.io"},
+            {"prefix": "grafana/grafana-operator", "destination": "/ghcr.io"},
+            {"prefix": "home-operations/chaski", "destination": "/ghcr.io"},
+            {"prefix": "multica-ai/multica-backend", "destination": "/ghcr.io"},
+            {"prefix": "multica-ai/multica-web", "destination": "/ghcr.io"},
+            {"prefix": "stakater/reloader", "destination": "/ghcr.io"},
+            {"prefix": "victoriametrics/sync-job", "destination": "/ghcr.io"}
+          ],
           "onDemand": true,
           "tlsVerify": true
         },
         {
           "urls": ["https://quay.io"],
-          "content": [{"prefix": "**", "destination": "/quay.io"}],
+          "content": [
+            {"prefix": "backube/volsync", "destination": "/quay.io"},
+            {"prefix": "jetstack/cert-manager-cainjector", "destination": "/quay.io"},
+            {"prefix": "jetstack/cert-manager-controller", "destination": "/quay.io"},
+            {"prefix": "jetstack/cert-manager-startupapicheck", "destination": "/quay.io"},
+            {"prefix": "jetstack/cert-manager-webhook", "destination": "/quay.io"},
+            {"prefix": "jetstack/trust-manager", "destination": "/quay.io"},
+            {"prefix": "jetstack/trust-pkg-debian-trixie", "destination": "/quay.io"},
+            {"prefix": "metallb/controller", "destination": "/quay.io"},
+            {"prefix": "metallb/speaker", "destination": "/quay.io"},
+            {"prefix": "prometheus/blackbox-exporter", "destination": "/quay.io"},
+            {"prefix": "prometheus/node-exporter", "destination": "/quay.io"},
+            {"prefix": "prometheuscommunity/smartctl-exporter", "destination": "/quay.io"}
+          ],
           "onDemand": true,
           "tlsVerify": true
         },
         {
           "urls": ["https://registry.k8s.io"],
-          "content": [{"prefix": "**", "destination": "/registry.k8s.io"}],
+          "content": [
+            {"prefix": "descheduler/descheduler", "destination": "/registry.k8s.io"},
+            {"prefix": "external-dns/external-dns", "destination": "/registry.k8s.io"},
+            {"prefix": "kube-state-metrics/kube-state-metrics", "destination": "/registry.k8s.io"},
+            {"prefix": "sig-storage/snapshot-controller", "destination": "/registry.k8s.io"}
+          ],
           "onDemand": true,
           "tlsVerify": true
         }

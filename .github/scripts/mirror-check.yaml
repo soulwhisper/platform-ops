@@ -61,6 +61,29 @@
         that:
           - peer_rejected | default(false) == (inventory_hostname != rke2_seed)
 
+- name: Exercise connected Zot without a secondary registry
+  hosts: all
+  gather_facts: false
+  vars:
+    rke2_registry: zot.example.org
+    rke2_registry_ca: /opt/apps/deployment/site/registry-ca.crt
+    rke2_member:
+      stat:
+        exists: false
+    rke2_registries:
+      stat:
+        exists: false
+  tasks:
+    - name: Render a connected mirror policy
+      ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+
+    - name: Only explicit endpoints should receive trust and direct pulls
+      ansible.builtin.assert:
+        that:
+          - rke2_registry_policy.configs.keys() | list == ['zot.example.org']
+          - rke2_peer_mirrors.keys() | sort == (rke2_upstreams + ['*', 'zot.example.org']) | sort
+          - rke2_peer_mirrors['docker.io'].endpoint == ['https://zot.example.org']
+
 - name: Exercise managed offline mirrors and unknown registry handling
   hosts: all
   gather_facts: false

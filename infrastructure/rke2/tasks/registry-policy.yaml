@@ -25,9 +25,9 @@
     tls: "{{ existing.get('configs', {}).get(item, {}).get('tls', {}) }}"
   ansible.builtin.assert:
     that:
-      - existing.get('configs', {}).keys() | difference([rke2_registry_host, rke2_internal_host]) | length == 0
+      - existing.get('configs', {}).keys() | difference(rke2_registry_hosts) | length == 0
       - not (tls.insecure_skip_verify | default(false) | bool)
       - rke2_registry_ca is not defined or tls.ca_file | default('') == rke2_registry_ca_path
-  loop: "{{ [rke2_registry_host, rke2_internal_host] }}"
+  loop: "{{ rke2_registry_hosts }}"
   when: rke2_registry_host | length > 0 and rke2_registries.stat.exists
   no_log: true

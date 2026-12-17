@@ -9,13 +9,13 @@ mirrors:
     rewrite:
       "^(.+)$": "{{ upstream }}/$1"
 {% endfor %}
-{% for host in [rke2_registry_host, rke2_internal_host] %}
+{% for host in rke2_registry_hosts %}
   {{ host | to_json }}:
     endpoint: ["https://{{ host }}"]
 {% endfor %}
 {% if rke2_registry_ca is defined %}
 configs:
-{% for host in [rke2_registry_host, rke2_internal_host] %}
+{% for host in rke2_registry_hosts %}
   {{ host | to_json }}:
     tls:
       ca_file: {{ rke2_registry_ca_path }}

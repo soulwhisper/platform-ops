@@ -25,7 +25,6 @@ read -rp 'Approved public release tag: ' tag
 name=platform-ops-$tag
 arch=$(dpkg --print-architecture)
 public=$name.zip
-output=$name-linux-$arch.zip
 bundle=scripts/offline/bundle.py
 sha256sum --check "$public.sha256"
 python3 "$bundle" verify-public "$public"
@@ -41,10 +40,16 @@ its indexes with `sudo apt-get update` **on the staging twin only**.
 ## Resolve the payload once
 
 ```bash
-work=$(mktemp -d -p "$PWD")
+# Use a private filesystem outside the checkout with space for all layers.
+work=$(mktemp -d -p "$HOME" platform-staging.XXXXXXXX)
+output=$work/$name-linux-$arch.zip
 payload=$work/payload
 python3 "$bundle" collect "$public" "$payload"
 ```
+
+Do not stage under the release checkout. If your home directory is not suitable,
+replace `$HOME` with an absolute, protected staging directory on another disk.
+The final ZIP, checksum and site image list also stay in `$work`.
 
 `collect` requires a **new** payload directory. It writes only `offline/`
 inside it. Run again in another directory after changing inputs. Review:
@@ -99,7 +104,7 @@ file allowlists cannot detect secrets baked into an application image.
 ```bash
 python3 "$bundle" build "$public" "$payload" "$output"
 python3 "$bundle" verify "$output"
-sha256sum --check "$output.sha256"
+(cd "$work" && sha256sum --check "$(basename "$output").sha256")
 ```
 
 `just bundle` and `just verify-bundle` accept the same arguments after the

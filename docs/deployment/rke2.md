@@ -13,8 +13,11 @@ especially for disconnected networks and sites retaining persistent data.
 **Disconnected site:** follow the [internal ZIP instructions](air-gapped.md)
 to verify the signed delivery, preload images and activate the offline
 controller. Set `rke2_offline: true` in your [private inventory](inventory.md).
-Skip the connected tool installation below and proceed to
-[bootstrap](#bootstrap-and-verify). Do not run `mise install`, `uvx` or
+Skip the connected tool installation. Run every `just` command on this page
+through the launcher, including [bootstrap](#bootstrap-and-verify):
+`bash scripts/offline/run.sh just preflight`, then
+`bash scripts/offline/run.sh just bootstrap`. Bare `just` uses `uvx` without
+the launcher's `PLATFORM_OFFLINE=1`. Do not run `mise install`, `uvx` or
 `just lint` on the disconnected controller.
 
 **Connected site:** download the public ZIP and checksum from a trusted
