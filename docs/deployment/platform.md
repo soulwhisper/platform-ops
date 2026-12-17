@@ -58,10 +58,26 @@ HTTPS app URL to one label below `values.edge.domain`. In `gateway` mode name
 an existing Gateway in `networking-system` and its HTTPS listener. In `ingress`
 mode set `ingressClass`, `tlsSecret` and `annotations` from the LB owner.
 Set `entryServiceAnnotation` to the annotation key whose value names the
-existing LoadBalancer Service in `servitor-apps`. Allow scoped reads of that
-Service and TLS Secret. Neither mode creates a VIP pool.
+existing LoadBalancer Service in `servitor-apps`. Neither mode creates a VIP pool.
 Enable `external-dns` only for a delegated zone with unique TXT owner and
 `networking-system/external-dns` Secret (`tsig-secret`). Static DNS needs no controller.
+
+## Preflight access
+
+`just preflight` and `just install` both run the [target checks](../../kubernetes/releases.py)
+against the customer SKS API. Allow API discovery, `GET /version` and `get` on
+the `networking-system` Namespace for its UID. Grant the additional reads below
+only for selected releases. These are not the write permissions needed for install.
+
+| Selection | Additional reads |
+| --- | --- |
+| `multica-route` with Gateway | Get the named Gateway in `networking-system` to check the HTTPS listener. |
+| `multica-route` with Ingress | Get the cluster-scoped IngressClass and the named TLS Secret and entry Service in `servitor-apps`. Restrict Secret access by resource name: checking its type still requires permission to read the entire Secret. |
+| `postgres` or Multica uploads with a storage class | Get the referenced cluster-scoped StorageClass. |
+| `application-backup` in `recovery` | Get the named StorageClass and VolumeSnapshotClass (both cluster-scoped) and the source PersistentVolumeClaim in `servitor-apps`. |
+| `observability-full` or `external-telemetry` with a metrics agent | Helm lists releases in `monitoring-system` to detect a competing agent. With Helm's default storage this requires listing Secrets in that namespace. Review this broader permission separately. |
+
+## Render and deploy
 
 ```bash
 just render --site "$SITE" > "$SITE/rendered.yaml"
