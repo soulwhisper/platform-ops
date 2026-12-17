@@ -37,6 +37,7 @@
           "content": [
             {"prefix": "cloudnative-pg/cloudnative-pg", "destination": "/ghcr.io"},
             {"prefix": "cloudnative-pg/plugin-barman-cloud", "destination": "/ghcr.io"},
+            {"prefix": "cloudnative-pg/postgresql", "destination": "/ghcr.io"},
             {"prefix": "goauthentik/server", "destination": "/ghcr.io"},
             {"prefix": "grafana/grafana-operator", "destination": "/ghcr.io"},
             {"prefix": "home-operations/chaski", "destination": "/ghcr.io"},

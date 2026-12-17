@@ -32,6 +32,7 @@ values:
         - {name: data1, type: persistentVolumeClaim, storageClass: enterprise-csi, size: 200Gi, maxVolumes: 0}
     filer: {data: {storageClass: enterprise-csi}}
   postgres:
+    imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie
     storageClass: enterprise-csi
     database: authentik
     size: 20Gi

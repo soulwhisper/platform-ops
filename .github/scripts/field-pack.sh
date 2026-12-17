@@ -69,6 +69,14 @@ yq '.profiles = ["core", "collaboration", "database"] |
   kubernetes/site.example.yaml > "$WORK/valid.yaml"
 cp "$WORK/valid.yaml" "$WORK/site/site.yaml"
 just render --site "$WORK/site" postgres edge multica multica-route > "$WORK/site-resources.yaml"
+# CNPG pulls its database image separately from the operator and backup plugin.
+postgres=$(yq -er 'select(.kind == "Cluster" and .metadata.name == "platform-db") | .spec.imageName' "$WORK/site-resources.yaml")
+grep -Fxq "$postgres" images.txt
+repo=${postgres#ghcr.io/}
+jq -e --arg repo "${repo%%[:@]*}" '
+  any(.extensions.sync.registries[] | select(.urls[] == "https://ghcr.io") | .content[];
+      .prefix == $repo and .destination == "/ghcr.io")
+' examples/ops-01/zot/online.json
 yq -e 'select(.kind == "ObjectStore") | .spec.retentionPolicy == "14d"' "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "ScheduledBackup") | .spec.immediate and .spec.schedule == "0 30 3 * * *"' "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "HTTPRoute") | .spec.hostnames[0] == "multica.apps.example.internal"' "$WORK/site-resources.yaml"

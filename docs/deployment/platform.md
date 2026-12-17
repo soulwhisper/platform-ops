@@ -77,6 +77,10 @@ skip: [external-dns]
 
 Pre-create namespaces needed for these private inputs. Limit write access to
 namespaces running privileged speakers, exporters or host log collectors.
+Set `values.postgres.imageName` to the approved PostgreSQL image before creating
+`platform-db`. The example matches CloudNativePG 1.31.0's default. Keep the
+database major version stable across operator updates. If using a different
+repository, allow it in Zot or import it before deployment.
 The first PostgreSQL backup starts immediately. Configure
 `values.postgres.retentionPolicy` (default `30d`) and `values.postgres.schedule`
 (six fields including seconds, default `0 0 2 * * *`). Verify WAL archiving,
@@ -116,9 +120,10 @@ Without a site, `render` exercises the compatible examples, including optional
 releases and local observability. Use `just render victoria-metrics-agent victoria-logs-collector`
 to inspect external forwarding instead. `just images` inventories both modes,
 excluding the private Grafana build. With a site, `images` includes configured
-images for that selection. It lists literal `image` fields only: also stage
-RKE2 images, Gateway proxies, database, backup, VolSync mover and operator-managed
-images. Rehearse with public egress blocked.
+images for that selection. It lists literal `image` and `imageName` fields,
+including the PostgreSQL image. Also stage RKE2 images, Gateway proxies, backup
+tools, VolSync movers and other images created at runtime by operators.
+Rehearse with public egress blocked.
 
 Installation requires an explicit site. Helmfile renders the entire selection
 before applying releases in catalog order. To stage a subset, name the releases,

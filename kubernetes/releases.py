@@ -187,7 +187,7 @@ def collect_images(data):
             yield from collect_images(item)
     elif isinstance(data, dict):
         for key, value in data.items():
-            if key == 'image' and isinstance(value, str) and value:
+            if key in ('image', 'imageName') and isinstance(value, str) and value:
                 yield value
             elif key != 'openAPIV3Schema':
                 yield from collect_images(value)
