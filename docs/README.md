@@ -2,28 +2,21 @@
 
 ## Deployment
 
-The [two-cluster design](design/core.md) separates Talos infrastructure from
-RKE2 GPU compute. Provision each control plane independently.
-
-Start with the [field preparation checklist](deployment/preparation.md)
-for site resources, network access, backup destinations and offline artifacts.
-
-For field deployment without a Git checkout, download `platform-ops-vX.Y.Z.tar.gz`
-and its `.sha256` file from [Releases](https://github.com/soulwhisper/platform-ops/releases),
-not the source archives. The pack includes RKE2 for AMD64 and ARM64. OS
-packages and container images require separate access or pre-staging.
-
-1. [Verify and extract the field pack](deployment/rke2.md#field-installation), or start from the repository root.
-2. [Set up the controller](deployment/rke2.md#configure-the-controller) and [bootstrap Talos](deployment/talos.md) for shared infrastructure.
-3. For GPU compute, [prepare the hosts](deployment/hosts.md), [configure the private inventory](deployment/inventory.md) and [bootstrap RKE2](deployment/rke2.md#bootstrap-and-verify).
-4. [Render and install the platform releases](deployment/platform.md) using separate kubeconfigs and site values.
+1. Review the [field checklist](deployment/preparation.md), [network plan](design/networking.md) and optional [ops-01 Compose environment](deployment/ops-01.md).
+2. Choose the [connected public release](deployment/rke2.md) or a [complete internal ZIP](deployment/air-gapped.md). The public ZIP alone is **not** an air-gap kit.
+3. Prepare [Ubuntu hosts](deployment/hosts.md), configure the [private inventory](deployment/inventory.md) and [bootstrap RKE2](deployment/rke2.md).
+4. [Render, inspect and install profiles](deployment/platform.md) against the intended cluster. Keep credentials outside the release tree.
 
 ## Design
 
-[Stage-one Core infrastructure](design/core.md) maps the release
-components to namespaces, site prerequisites and acceptance checks.
+- [Single cluster and production split](design/architecture.md)
+- [Core components and acceptance](design/core.md)
+- [Shared service examples](design/shared-services.md)
+- [Image, package and model distribution](design/artifacts.md)
+- [Stage 2 application plan](design/stage-2.md) — candidates, not shipped releases
 
 ## DevOps
 
-[CI and releases](devops/releases.md) covers the required PR check, GitHub App
-permissions, Renovate updates and manual field-pack publishing.
+- [PR checks and manual GitHub publishing](devops/releases.md)
+- [Testing updates with Renovate](devops/renovate.md)
+- [Building the internal ZIP](devops/bundle.md)

@@ -1,7 +1,0 @@
----
-endpoint: https://infra.example.org:6443
-disk: null  # Set only after verifying the install disk on all three machines.
-nodes:
-  - {ip: 192.0.2.21, fingerprint: null}
-  - {ip: 192.0.2.22, fingerprint: null}
-  - {ip: 192.0.2.23, fingerprint: null}

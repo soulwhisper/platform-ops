@@ -1,0 +1,54 @@
+---
+# Copy to a private SITE/site.yaml and replace example settings before install.
+server: https://172.19.162.20:6443
+profiles: [core]
+# Optional profiles: database, storage, identity, collaboration and either
+# observability (local) or external-telemetry (forward to existing services).
+enable: []
+# The example CoreDNS zone is static. Remove this skip for a writable delegated zone.
+skip: [external-dns]
+externalTelemetry: https://ingest.example.internal
+values:
+  edge:
+    addresses: [172.19.162.110-172.19.162.139]
+    domain: apps.example.internal
+  # Requires a writable delegated zone. Skip external-dns for static DNS.
+  external-dns:
+    provider: {name: rfc2136}
+    domainFilters: [apps.example.internal]
+    txtOwnerId: rke2-example
+    extraArgs:
+      rfc2136-host: dns.example.internal
+      rfc2136-zone: apps.example.internal
+      rfc2136-tsig-keyname: external-dns
+      rfc2136-tsig-secret-alg: hmac-sha256
+    env:
+      - name: EXTERNAL_DNS_RFC2136_TSIG_SECRET
+        valueFrom: {secretKeyRef: {name: external-dns, key: tsig-secret}}
+  seaweedfs:
+    master: {data: {storageClass: enterprise-csi}}
+    volume:
+      dataDirs:
+        - {name: data1, type: persistentVolumeClaim, storageClass: enterprise-csi, size: 200Gi, maxVolumes: 0}
+    filer: {data: {storageClass: enterprise-csi}}
+  postgres:
+    storageClass: enterprise-csi
+    database: authentik
+    size: 20Gi
+    instances: 3
+    retentionPolicy: 30d
+    schedule: '0 0 2 * * *'
+    backupPath: s3://backup-example/rke2/authentik
+    endpoint: https://s3.example.internal
+  observability:
+    probe: https://git.example.internal
+    grafanaImage: git.example.internal/platform/grafana-with-logs:13.4.0
+  multica:
+    backend:
+      config:
+        appUrl: https://multica.apps.example.internal
+        frontendOrigin: https://multica.apps.example.internal
+        localUploadBaseUrl: https://multica.apps.example.internal
+        googleRedirectUri: https://multica.apps.example.internal/auth/callback
+        allowedEmails: ops@example.internal
+      uploads: {persistence: {storageClass: enterprise-csi}}

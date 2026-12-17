@@ -1,9 +1,0 @@
-{
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "github>soulwhisper/renovate-config",
-    "github>soulwhisper/platform-ops//.renovate/custom.json5"
-  ],
-  "includePaths": ["infrastructure/rke2/version.yaml"],
-  "dependencyDashboard": { "enabled": true }
-}

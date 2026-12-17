@@ -1,0 +1,38 @@
+---
+name: ops-01
+include:
+  - network.yaml
+  - supply.yaml
+  - security.yaml
+
+services:
+  caddy:
+    image: docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      step-ca:
+        condition: service_healthy
+    ports:
+      - 172.19.162.11:443:443/tcp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/apps/step-ca/data/certs/root_ca.crt:/trust/root_ca.crt:ro
+      - /opt/apps/caddy/data:/data
+      - /opt/apps/caddy/config:/config
+    networks:
+      # step-ca validates Caddy's TLS-ALPN challenges on this private bridge.
+      pki:
+        aliases:
+          - ca.example.internal
+          - git.example.internal
+          - packages.example.internal
+          - registry.example.internal
+          - s3.example.internal
+          - vault.example.internal
+      registry:
+        aliases:
+          - registry.example.internal
+      git: {}
+      packages: {}
+      s3: {}
+      vault: {}

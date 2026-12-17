@@ -1,16 +1,34 @@
 ---
-rke2_servers:
+all:
   vars:
     ansible_user: ubuntu
-    # Optional: let VMs download from a mirror instead of the Ansible controller.
-    # rke2_package_mirror: https://packages.example.org/rke2
-    # Optional: a pre-existing TCP load balancer or VIP for ports 9345 and 6443.
-    # rke2_endpoint: api.lab.example.org
-  hosts:
-    # The first host initializes etcd. Keep this order on subsequent runs.
-    cp-01:
-      ansible_host: 192.0.2.11
-    cp-02:
-      ansible_host: 192.0.2.12
-    cp-03:
-      ansible_host: 192.0.2.13
+    # Provision the VIP separately for TCP 9345 and 6443.
+    rke2_endpoint: 172.19.162.20
+    rke2_offline: false
+    # Optional connected-mode binary mirror instead of the controller cache:
+    # rke2_package_mirror: https://packages.example.internal/rke2
+    # Offline defaults for Zot and Forgejo; set explicitly to mirror online too.
+    # rke2_registry: registry.example.internal
+    # rke2_internal_registry: git.example.internal
+    # Public root certificate on the controller if not trusted by the nodes:
+    # rke2_registry_ca: /opt/apps/deployment/site/registry-ca.crt
+  children:
+    # Optional workers only; no control plane or etcd.
+    # rke2_agents:
+    #   hosts:
+    #     worker-01:
+    #       ansible_host: 172.19.162.31
+    #     ascend-01:
+    #       ansible_host: 172.19.162.41
+    #       rke2_prepare_os: false
+    #     k100ai-01:
+    #       ansible_host: 172.19.162.51
+    rke2_servers:
+      hosts:
+        # The first server initializes etcd. Keep this order.
+        cp-01:
+          ansible_host: 172.19.162.21
+        cp-02:
+          ansible_host: 172.19.162.22
+        cp-03:
+          ansible_host: 172.19.162.23

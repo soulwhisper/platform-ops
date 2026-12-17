@@ -1,0 +1,48 @@
+"""Check both Compose modes and the files approved for public distribution."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+
+# Direct runtime pins must be installable from the disconnected wheel set.
+assets = json.loads(Path('scripts/offline/assets.json').read_text())
+for package, version in re.findall(r'(ansible-core|pyyaml)==([\d.]+)', Path('justfile').read_text()):
+    prefix = f"wheels/{package.replace('-', '_')}-{version}-"
+    if not any(path.startswith(prefix) for path in assets):
+        raise SystemExit(f'Offline wheels do not match {package}=={version}')
+
+
+for mode in ('offline', 'online'):
+    model = json.loads(subprocess.check_output(
+        ['docker', 'compose', '-f', 'examples/ops-01/compose.yaml',
+         '--profile', '*', 'config', '--format', 'json'],
+        env={**os.environ, 'ZOT_MODE': mode},
+    ))
+    if model.get('volumes'):
+        raise SystemExit('Named Docker volumes are not part of the ops-01 backup plan')
+    for name, service in model['services'].items():
+        for mount in service.get('volumes', []):
+            if mount['type'] == 'tmpfs':
+                continue
+            if mount['type'] != 'bind':
+                raise SystemExit(f'{name}: use a host bind mount, not {mount["type"]}')
+            if not mount.get('read_only') and not Path(mount['source']).resolve().is_relative_to('/opt/apps'):
+                raise SystemExit(f'{name}: writable mounts must live under /opt/apps/')
+
+for line in Path('.github/field-pack.files').read_text().splitlines():
+    path = Path(line)
+    if path.is_absolute() or '..' in path.parts or path.resolve() != Path.cwd() / path:
+        raise SystemExit(f'Unsafe public file: {path}')
+    if path.name in {'.env', 'inventory.yaml', 'kubeconfig', 'secrets.yaml'} or path.suffix in {'.key', '.pem', '.p12'}:
+        raise SystemExit(f'Private path: {path}')
+    text = path.read_text()
+    if re.search(r'-----BEGIN [^\n]*PRIVATE KEY-----', text):
+        raise SystemExit(f'Private key in {path}')
+    if path.suffix == '.md':
+        for link in re.findall(r'\]\(([^)\s]+)\)', text):
+            target = link.split('#')[0]
+            if target and '://' not in target and not (path.parent / target).exists():
+                raise SystemExit(f'{path}: missing {target}')

@@ -1,0 +1,32 @@
+---
+- name: Resolve this node's offline inputs on the controller
+  ansible.builtin.set_fact:
+    rke2_images: "{{ query('ansible.builtin.fileglob', rke2_offline_dir ~ '/rke2/' ~ rke2_arch ~ '/*.tar.zst') | sort }}"
+    rke2_debs: "{{ query('ansible.builtin.fileglob', rke2_offline_dir ~ '/debs/' ~ rke2_arch ~ '/*.deb') | sort if rke2_prepare_os | default(true) else [] }}"
+
+- name: Require RKE2 core and Cilium images and the Ubuntu dependency closure
+  vars:
+    images: "{{ rke2_images | map('basename') | list }}"
+  ansible.builtin.assert:
+    that:
+      - "'rke2-images-core.linux-' ~ rke2_arch ~ '.tar.zst' in images"
+      - "'rke2-images-cilium.linux-' ~ rke2_arch ~ '.tar.zst' in images"
+      - not (rke2_prepare_os | default(true)) or rke2_debs | length > 0
+    fail_msg: "Check offline/rke2/{{ rke2_arch }}/ and offline/debs/{{ rke2_arch }}/ against the verified field bundle."
+
+- name: Check the cached binary and both required image pins once per architecture
+  vars:
+    pins: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/offline/assets.json') | from_json }}"
+  ansible.builtin.command:
+    cmd: sha256sum --strict --check -
+    stdin: |
+      {{ rke2_releases[item].sha256 }}  {{ rke2_controller_cache }}/rke2-{{ rke2_version }}-{{ item }}.tar.gz
+      {% for kind in ['core', 'cilium'] %}
+      {% set key = 'rke2/{arch}/rke2-images-' ~ kind ~ '.linux-{arch}.tar.zst' %}
+      {{ pins[key][item] }}  {{ rke2_offline_dir }}/{{ key | replace('{arch}', item) }}
+      {% endfor %}
+  loop: "{{ ansible_play_hosts_all | map('extract', hostvars, 'rke2_arch') | unique }}"
+  run_once: true
+  delegate_to: localhost
+  become: false
+  changed_when: false

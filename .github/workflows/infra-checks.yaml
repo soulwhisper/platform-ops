@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
 
       - &tools
-        name: Install just and uv
+        name: Install pinned tools
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           version: "2026.12.8"
@@ -37,6 +37,10 @@ jobs:
         run: just lint
       - name: Check default, staged and missing peer mirror policies
         run: just check-mirrors
+      - name: Check offline packaging and public inputs
+        run: |
+          python3 -m compileall -q scripts/offline kubernetes
+          python3 .github/scripts/check-public.py
 
   release-digests:
     name: Infra Checks - Release digests
@@ -61,7 +65,7 @@ jobs:
   field-pack:
     name: Infra Checks - Field pack
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - *checkout
       - *tools

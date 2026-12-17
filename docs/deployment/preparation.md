@@ -6,15 +6,15 @@ owner, resource ID or endpoint, capacity or version, verification date and
 evidence. Record secret references, never credentials. Mark optional items
 not applicable with a reason.
 
-## Two-cluster prerequisites
+## Site prerequisites
 
-- [ ] Reserve distinct Talos infrastructure and Ubuntu Server 22.04 LTS RKE2
-  GPU environments. Separate API endpoints, credentials, network ranges and
-  etcd backups. Store Talos machine configuration and recovery keys securely.
-- [ ] Provide DNS, TLS trust and scoped routes for SeaweedFS S3 and filesystem
-  access, telemetry ingestion and Multica runtime connections. Test access
-  without relying on another cluster's internal DNS.
-- [ ] Supply images externally or preload both environments. For RKE2 P2P,
+- [ ] Reserve [node addresses and non-overlapping CIDRs](../design/networking.md).
+  Prepare the [ops-01 example](ops-01.md) or equivalent independent services.
+  Include `/opt/apps/` bind mounts in the backup plan; use service-consistent
+  database and Vault snapshots, not a live file copy.
+- [ ] Provide TLS trust and scoped routes to S3, telemetry and identity endpoints.
+  Use separate recovery credentials usable while Kubernetes is down.
+- [ ] Supply images externally or preload all nodes. For RKE2 P2P,
   allow TCP 5001 and 9345 between participating nodes. Keep peer traffic private.
 
 ## Before RKE2 bootstrap
@@ -34,7 +34,7 @@ not applicable with a reason.
   DNS records. Check pod and Service ranges against site routes, VPNs and
   other clusters. Verify forward resolution and synchronized time using site
   DNS and NTP servers. Check the effective MTU including VXLAN overhead.
-- [ ] **Connectivity:** test the [required network paths](hosts.md#network-paths)
+- [ ] **Connectivity:** test the [required network paths](hosts.md)
   in both directions where applicable. For a stable API endpoint, provision
   TCP forwarding on 6443 and 9345 before bootstrap. Confirm the seed can
   serve as the only healthy backend. Exclude internal endpoints and cluster
@@ -63,18 +63,17 @@ services are unavailable. Bootstrap does not configure these backups.
   an owner for failed or stale backups. Test write, read and restore access.
 - [ ] Before accepting persistent workloads, record a recovery exercise with
   the actual elapsed time and recovered data timestamp. See [recovery
-  boundaries](rke2.md#retry-and-recovery-boundaries).
+  boundaries](rke2.md).
 
 ## Air-gapped images and artifacts
 
-The pack includes both RKE2 **binary** archives, not the container images.
+The public ZIP includes both RKE2 **binary** archives, not the container images.
+Build the [site ZIP](../devops/bundle.md) before disconnecting.
 Prepare a transfer manifest with source, version, architecture, digest and
 internal destination. Verify it before export and after import.
 
-- [ ] **Controller:** stage Bash, OpenSSH, mise, the [pinned tools](../../.mise.toml),
-  Python 3.14, the [exact Ansible and lint dependencies](../../justfile) and
-  their transitive packages. Preload the tool caches for the deployment user
-  or provide internal mirrors. Include a compatible kubectl for operator use.
+- [ ] **Controller:** verify the [offline launcher and toolchain](air-gapped.md)
+  on a clean controller with SSH, Bash and no populated package caches.
 - [ ] **Hosts:** provide approved OS images, signed APT metadata and the full
   dependency set for [Ubuntu preparation](../../infrastructure/rke2/tasks/ubuntu.yaml).
   Include kernel modules for each installed kernel and CPU architecture.
@@ -123,4 +122,4 @@ requirements for an empty cluster.
   retention, notification contacts and maintenance windows.
 - [ ] **Standalone Ascend:** stage approved Ubuntu 22.04 media, matching
   firmware, driver, runtime integration, device plugin and NPU test image.
-  Check [host compatibility](hosts.md#standalone-ascend-servers) separately.
+  Check [host compatibility](hosts.md) separately.

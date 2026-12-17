@@ -1,29 +1,4 @@
 {{- if eq .Release.Name "observability" }}
-apiVersion: operator.victoriametrics.com/v1beta1
-kind: VMUser
-metadata:
-  name: gpu-ingest
-  labels: {access: gpu-ingest}
-spec:
-  tokenRef: {name: telemetry-client, key: token}
-  targetRefs:
-    - static: {url: 'http://vmsingle-core:8428'}
-      paths: ['/api/v1/write']
-    - static: {url: 'http://victoria-logs:9428'}
-      paths: ['/insert/native']
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata: {name: ingestion}
-spec:
-  parentRefs: [{name: applications, namespace: network-system}]
-  hostnames: [{{ required "Set telemetry hostname" .Values.ingestionHost | quote }}]
-  rules:
-    - matches:
-        - path: {type: Exact, value: /api/v1/write}
-        - path: {type: Exact, value: /insert/native}
-      backendRefs: [{name: vmauth-core, port: 8427}]
----
 apiVersion: grafana.integreatly.org/v1beta1
 kind: Grafana
 metadata:
@@ -118,9 +93,9 @@ spec:
           for: 5m
           labels: {severity: warning}
           annotations: {summary: 'Check Gateway, certificate, DNS and blackbox exporter connectivity.'}
-        - alert: GpuTelemetryMissing
-          expr: absent(up{cluster="gpu"} == 1)
+        - alert: ClusterTelemetryMissing
+          expr: absent(up{job="kubelet"} == 1)
           for: 10m
           labels: {severity: warning}
-          annotations: {summary: 'Check GPU VMAgent, client certificate and remote write endpoint.'}
+          annotations: {summary: 'Check VMAgent discovery, kubelet reachability and remote write to VictoriaMetrics.'}
 {{- end }}

@@ -1,9 +1,9 @@
 ---
-- name: Validate all servers before installing anything
+- name: Validate all nodes before installing anything
   ansible.builtin.import_playbook: preflight.yaml
 
 - name: Prepare the hosts and stage RKE2
-  hosts: rke2_servers
+  hosts: all
   gather_facts: false
   become: true
   any_errors_fatal: true
@@ -16,8 +16,24 @@
       ansible.builtin.import_tasks: tasks/install.yaml
       when: not rke2_binary.stat.exists or not rke2_unit.stat.exists
 
-- name: Initialize the first server and join one peer at a time
-  hosts: rke2_servers
+    - name: Preload air-gap archives before starting either service
+      when: rke2_offline | default(false)
+      block:
+        - name: Prepare the local image import directory
+          ansible.builtin.file:
+            path: /var/lib/rancher/rke2/agent/images
+            state: directory
+            mode: '0700'
+
+        - name: Transfer the node architecture's image archives
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: /var/lib/rancher/rke2/agent/images/
+            mode: '0600'
+          loop: "{{ rke2_images }}"
+
+- name: Initialize the seed, then join servers before independent workers
+  hosts: "{{ groups['rke2_servers'] + groups.get('rke2_agents', []) }}"
   order: inventory
   serial: 1
   any_errors_fatal: true
@@ -39,10 +55,36 @@
         timeout: 90
       when: inventory_hostname != rke2_seed
 
-    - name: Provide peers with the secure server token
+    - name: Generate an independent agent secret once on the seed
       ansible.builtin.copy:
-        content: "{{ hostvars[rke2_seed].rke2_token.content | b64decode }}"
-        dest: /etc/rancher/rke2/server-token
+        content: "{{ lookup('ansible.builtin.password', '/dev/null', length=64, chars=['ascii_letters', 'digits']) }}"
+        dest: /etc/rancher/rke2/agent-secret
+        mode: '0600'
+        force: false
+      when: inventory_hostname == rke2_seed and not rke2_worker_credential.stat.exists
+      no_log: true
+      diff: false
+
+    - name: Read the agent secret for other control-plane members
+      ansible.builtin.slurp:
+        src: /etc/rancher/rke2/agent-secret
+      register: rke2_agent_secret
+      when: inventory_hostname == rke2_seed
+      no_log: true
+
+    - name: Use the same agent secret on every server
+      ansible.builtin.copy:
+        content: "{{ hostvars[rke2_seed].rke2_agent_secret.content | b64decode }}"
+        dest: /etc/rancher/rke2/agent-secret
+        mode: '0600'
+      when: rke2_is_server and inventory_hostname != rke2_seed
+      no_log: true
+      diff: false
+
+    - name: Provide only the secure token for the joining role
+      ansible.builtin.copy:
+        content: "{{ (hostvars[rke2_seed].rke2_token if rke2_is_server else hostvars[rke2_seed].rke2_agent_token).content | b64decode }}"
+        dest: "/etc/rancher/rke2/{{ 'server' if rke2_is_server else 'agent' }}-token"
         owner: root
         group: root
         mode: '0600'
@@ -50,17 +92,24 @@
       no_log: true
       diff: false
 
-    - name: Share public upstream images unless the site supplies registries.yaml
+    - name: Stage the public CA for internal registry TLS
+      ansible.builtin.copy:
+        src: "{{ rke2_registry_ca }}"
+        dest: "{{ rke2_registry_ca_path }}"
+        mode: '0644'
+      when: rke2_registry_ca is defined
+
+    - name: Install the validated mirror policy unless supplied by the site
       ansible.builtin.copy:
         dest: /etc/rancher/rke2/registries.yaml
-        content: "{{ {'mirrors': rke2_default_mirrors} | to_nice_yaml }}"
+        content: "{{ rke2_registry_policy | to_nice_yaml }}"
         owner: root
         group: root
         mode: '0600'
         force: false
       when: not rke2_registries.stat.exists
 
-    - name: Configure the server
+    - name: Configure the node
       ansible.builtin.template:
         src: config.yaml.j2
         dest: /etc/rancher/rke2/config.yaml
@@ -73,18 +122,18 @@
         path: "{{ rke2_manifests }}"
         state: directory
         mode: '0700'
-      when: not rke2_cilium.stat.exists
+      when: rke2_is_server and not rke2_cilium.stat.exists
 
     - name: Configure Cilium to reach the local API without a Service IP
       ansible.builtin.copy:
         src: rke2-cilium-config.yaml
         dest: "{{ rke2_manifests }}/rke2-cilium-config.yaml"
         mode: '0600'
-      when: not rke2_cilium.stat.exists
+      when: rke2_is_server and not rke2_cilium.stat.exists
 
     - name: Enable and start RKE2 without waiting indefinitely for systemd notification
       ansible.builtin.systemd_service:
-        name: rke2-server
+        name: "{{ rke2_service }}"
         enabled: true
         state: started
         no_block: true
@@ -93,6 +142,7 @@
       ansible.builtin.wait_for:
         path: /var/lib/rancher/rke2/bin/kubectl
         timeout: 600
+      when: rke2_is_server
 
     - name: Wait for the local API including its datastore readiness check
       ansible.builtin.command: "{{ rke2_kubectl }} --request-timeout=5s get --raw=/readyz"
@@ -101,14 +151,15 @@
       retries: 90
       delay: 5
       changed_when: false
+      when: rke2_is_server
 
-    - name: Wait for node registration before checking CNI readiness
-      ansible.builtin.command: "{{ rke2_kubectl }} wait node/{{ inventory_hostname }} --for=create --timeout=300s"
+    - name: Wait for each registration and CNI readiness without copying admin credentials to workers
+      ansible.builtin.command: "{{ rke2_kubectl }} wait node/{{ inventory_hostname }} --for={{ item }} --timeout=600s"
+      delegate_to: "{{ rke2_seed }}"
       changed_when: false
-
-    - name: Require a Ready node before proceeding to the next server
-      ansible.builtin.command: "{{ rke2_kubectl }} wait node/{{ inventory_hostname }} --for=condition=Ready --timeout=600s"
-      changed_when: false
+      loop:
+        - create
+        - condition=Ready
 
     - name: Read the generated token from the initialized seed
       ansible.builtin.slurp:
@@ -117,5 +168,20 @@
       when: inventory_hostname == rke2_seed
       no_log: true
 
-- name: Check the assembled control plane
+    - name: Read the secure worker-only credential issued by the seed
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/rke2/server/agent-token
+      register: rke2_agent_token
+      when: inventory_hostname == rke2_seed
+      no_log: true
+
+    - name: Never distribute the server credential to workers
+      ansible.builtin.assert:
+        that:
+          - rke2_agent_token.content != rke2_token.content
+          - (rke2_agent_token.content | b64decode) is match('^K10[0-9a-f]{64}::node:')
+      when: inventory_hostname == rke2_seed
+      no_log: true
+
+- name: Check the assembled cluster
   ansible.builtin.import_playbook: verify.yaml

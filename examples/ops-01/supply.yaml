@@ -1,0 +1,63 @@
+---
+services:
+  postgres:
+    image: docker.io/library/postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    volumes:
+      - /opt/apps/postgres/data:/var/lib/postgresql/data
+      - /opt/apps/postgres/password:/run/secrets/postgres:ro
+      - /opt/apps/postgres/forgejo.sql:/docker-entrypoint-initdb.d/forgejo.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "forgejo", "-d", "forgejo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:17.0.3@sha256:7bf5cf75fd7041545a81f44581a2cc4683d8ecd71e9600c95cdc9294185306b8
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TMPDIR: /data/gitea
+    volumes:
+      - /opt/apps/forgejo/data:/data
+    networks: [database, git]
+
+  zot:
+    image: ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030
+    restart: unless-stopped
+    user: "10003:10003"
+    volumes:
+      - ./zot/${ZOT_MODE:-offline}.json:/etc/zot/config.json:ro
+      - /opt/apps/zot/htpasswd:/etc/zot/htpasswd:ro
+      - /opt/apps/zot/data:/var/lib/zot
+    networks: [registry]
+
+  hangar:
+    image: docker.io/cnrancher/hangar:v1.9.4@sha256:9e83a282f334bdd3fbf31c66d86252f0961f6c79467817b5af4734ea095395f3
+    profiles: [tools]
+    entrypoint: ["hangar"]
+    volumes:
+      - /opt/apps/hangar/work:/hangar
+    networks: [registry]
+
+  packages:
+    image: docker.io/library/nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    volumes:
+      - /opt/apps/packages/public:/usr/share/nginx/html:ro
+    networks: [packages]
+
+networks:
+  database:
+    internal: true
+  git:
+    internal: true
+  packages:
+    internal: true
+  registry: {}

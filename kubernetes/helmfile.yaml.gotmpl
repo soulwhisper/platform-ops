@@ -1,0 +1,21 @@
+---
+helmDefaults:
+  createNamespace: true
+  wait: true
+  waitForJobs: true
+  timeout: 600
+
+# releases.py supplies only selected releases and digest-verified local charts.
+# Chain the remaining releases so an omitted or site-owned one is never pulled in.
+releases:
+{{- $previous := "" }}
+{{- range .Values.plan }}
+  - name: {{ .name }}
+    namespace: {{ .namespace }}
+    chart: {{ .chart | quote }}
+    values: {{ .values | toJson }}
+    {{- if $previous }}
+    needs: [{{ $previous }}]
+    {{- end }}
+    {{- $previous = printf "%s/%s" .namespace .name }}
+{{- end }}

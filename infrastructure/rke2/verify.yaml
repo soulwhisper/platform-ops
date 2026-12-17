@@ -1,4 +1,18 @@
 ---
+- name: Check the service corresponding to each node's role
+  hosts: all
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require an active RKE2 service
+      ansible.builtin.command: "systemctl is-active {{ rke2_service }}.service"
+      register: rke2_active
+      until: rke2_active.rc == 0
+      retries: 6
+      delay: 5
+      changed_when: false
+
 - name: Verify control plane and pod networking
   hosts: rke2_servers
   become: true
@@ -16,26 +30,69 @@
     - name: Check the shared API using the seed's credentials
       run_once: true
       block:
-        - name: Find servers with both control-plane and etcd roles
-          ansible.builtin.command: >-
-            {{ kubectl }} --request-timeout=10s get nodes
-            --selector=node-role.kubernetes.io/control-plane,node-role.kubernetes.io/etcd
-            -o name
-          register: rke2_servers_found
+        - name: Require exact membership, including independent workers
+          ansible.builtin.command: "{{ kubectl }} --request-timeout=10s get nodes -o json"
+          register: rke2_nodes
           until:
-            - rke2_servers_found.rc == 0
-            - rke2_servers_found.stdout_lines | sort == groups['rke2_servers'] | map('regex_replace', '^', 'node/') | sort
+            - rke2_nodes.rc == 0
+            - (rke2_nodes.stdout | from_json)['items'] | map(attribute='metadata.name') | sort == groups.all | sort
           retries: 12
           delay: 5
           changed_when: false
 
-        - name: Confirm all three servers are Ready
-          ansible.builtin.command: "{{ kubectl }} wait --for=condition=Ready --timeout=120s {{ rke2_servers_found.stdout_lines | join(' ') }}"
+        - name: Confirm all expected nodes are Ready
+          ansible.builtin.command: "{{ kubectl }} wait --for=condition=Ready --timeout=120s {{ groups.all | map('regex_replace', '^', 'node/') | join(' ') }}"
+          changed_when: false
+
+        - name: Verify each node's internal address, pod subnet and control-plane roles
+          vars:
+            server: "{{ item.metadata.name in groups['rke2_servers'] }}"
+          ansible.builtin.assert:
+            that:
+              - "('node-role.kubernetes.io/control-plane' in item.metadata.labels) == server"
+              - "('node-role.kubernetes.io/etcd' in item.metadata.labels) == server"
+              - item.spec.podCIDR is match('^10\\.10\\.')
+              - hostvars[item.metadata.name].ansible_host in item.status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address')
+          loop: "{{ (rke2_nodes.stdout | from_json)['items'] }}"
+          loop_control:
+            label: "{{ item.metadata.name }}"
+
+        - name: Confirm the Kubernetes Service address
+          ansible.builtin.command: "{{ kubectl }} -n default get service kubernetes -o jsonpath={.spec.clusterIP}"
+          register: rke2_api_service
+          changed_when: false
+          failed_when: rke2_api_service.rc != 0 or rke2_api_service.stdout != '10.110.0.1'
+
+        - name: Find the cluster DNS Service by its reserved address
+          ansible.builtin.command: >-
+            {{ kubectl }} -n kube-system get services
+            -o 'jsonpath={.items[?(@.spec.clusterIP=="10.110.0.10")].metadata.name}'
+          register: rke2_dns
+          until: rke2_dns.rc == 0 and 'coredns' in rke2_dns.stdout
+          retries: 24
+          delay: 5
+          changed_when: false
+
+        - name: Require at least one ready DNS backend
+          ansible.builtin.command: >-
+            {{ kubectl }} -n kube-system get endpointslice
+            -l kubernetes.io/service-name={{ rke2_dns.stdout }}
+            -o jsonpath={.items[*].endpoints[*].conditions.ready}
+          register: rke2_dns_endpoints
+          until: rke2_dns_endpoints.rc == 0 and 'true' in rke2_dns_endpoints.stdout.split()
+          retries: 24
+          delay: 5
           changed_when: false
 
         - name: Check Cilium rollout
           ansible.builtin.command: "{{ kubectl }} -n kube-system rollout status daemonset/cilium --timeout=120s"
           changed_when: false
+
+        - name: Require one ready Cilium agent per node
+          ansible.builtin.command: "{{ kubectl }} -n kube-system get daemonset cilium -o jsonpath={.status.numberReady}"
+          register: rke2_cilium_ready
+          changed_when: false
+          failed_when: rke2_cilium_ready.rc != 0 or rke2_cilium_ready.stdout | int != groups.all | length
 
         - name: Confirm Cilium is configured for kube-proxy replacement
           ansible.builtin.command: >-

@@ -1,6 +1,19 @@
 ---
-- name: Exercise P2P policy without connecting to servers
-  hosts: rke2_servers
+- name: Exercise agent enrollment without SSH
+  hosts: rke2_servers[0]
+  gather_facts: false
+  tasks:
+    - name: Include an independent worker alongside the example servers
+      ansible.builtin.add_host:
+        name: worker-01
+        groups: rke2_agents
+        ansible_host: 172.19.162.31
+
+- name: Check the worker config and all peer identities
+  ansible.builtin.import_playbook: ../../infrastructure/rke2/inventory-check.yaml
+
+- name: Exercise P2P policy without connecting to nodes
+  hosts: all
   gather_facts: false
   # Rescue only the peers rejected in the negative case, not the healthy seed.
   any_errors_fatal: false
@@ -43,7 +56,66 @@
           ansible.builtin.set_fact:
             peer_rejected: true
 
-    - name: Ensure neither peer fell back to the public defaults
+    - name: Ensure no peer fell back to the public defaults
       ansible.builtin.assert:
         that:
           - peer_rejected | default(false) == (inventory_hostname != rke2_seed)
+
+- name: Exercise managed offline mirrors and unknown registry handling
+  hosts: all
+  gather_facts: false
+  vars:
+    rke2_offline: true
+    rke2_registry_ca: /opt/apps/deployment/site/registry-ca.crt
+    rke2_extra_upstreams: [images.example.org]
+    rke2_member:
+      stat:
+        exists: false
+    rke2_registries:
+      stat:
+        exists: false
+  tasks:
+    - name: Evaluate a fresh disconnected node
+      ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+
+    - name: Confirm Zot prefixes, internal images, wildcard coverage and CA selection
+      vars:
+        config: "{{ lookup('ansible.builtin.template', '../../infrastructure/rke2/templates/config.yaml.j2') | from_yaml }}"
+      ansible.builtin.assert:
+        that:
+          - config['disable-default-registry-endpoint'] is true
+          - rke2_peer_mirrors['*'] == {}
+          - rke2_peer_mirrors['docker.io'].endpoint == ['https://registry.example.internal']
+          - rke2_peer_mirrors['docker.io'].rewrite['^(.+)$'] == 'docker.io/$1'
+          - rke2_peer_mirrors['images.example.org'].rewrite['^(.+)$'] == 'images.example.org/$1'
+          - rke2_peer_mirrors['git.example.internal'].endpoint == ['https://git.example.internal']
+          - rke2_registry_policy.configs['registry.example.internal'].tls.ca_file == rke2_registry_ca_path
+          - rke2_registry_policy.configs['git.example.internal'].tls.ca_file == rke2_registry_ca_path
+
+    - name: Accept the same managed policy on subsequent bootstrap runs
+      ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+      vars:
+        rke2_registries:
+          stat:
+            exists: true
+        rke2_registry_settings:
+          content: "{{ rke2_registry_policy | to_nice_yaml | b64encode }}"
+
+    - name: Reject a consistently configured but public policy in offline mode
+      vars:
+        rke2_registries:
+          stat:
+            exists: true
+        rke2_registry_settings:
+          content: "{{ {'mirrors': rke2_default_mirrors} | to_json | b64encode }}"
+      block:
+        - name: Check existing policy
+          ansible.builtin.import_tasks: ../../infrastructure/rke2/tasks/registry-policy.yaml
+        - name: Refuse silent acceptance of public mirrors
+          ansible.builtin.fail:
+            msg: A pre-staged public policy must not bypass offline routing.
+      rescue:
+        - name: Check the specific managed policy conflict
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result.assertion == 'rke2_registry_host | length == 0 or rke2_peer_mirrors == rke2_registry_policy.mirrors'

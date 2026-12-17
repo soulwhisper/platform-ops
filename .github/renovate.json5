@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>soulwhisper/renovate-config",
+    "github>soulwhisper/platform-ops//.renovate/custom.json5"
+  ],
+  "includePaths": [
+    "infrastructure/rke2/version.yaml",
+    ".github/workflows/*.yaml",
+    ".mise.toml",
+    "examples/ops-01/*.yaml",
+    "kubernetes/charts.lock.yaml",
+    "justfile"
+  ],
+  "docker-compose": {
+    "managerFilePatterns": ["/^examples/ops-01/(network|supply|security)\\.yaml$/"]
+  },
+  "dependencyDashboard": true,
+  "packageRules": [
+    {
+      "matchPackageNames": ["*"],
+      "automerge": false
+    }
+  ]
+}
