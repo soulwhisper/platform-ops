@@ -1,37 +1,42 @@
-# Stage 1: cluster core
+# Core integration
 
-On three schedulable servers RKE2 owns Cilium (kube-proxy replacement),
-CoreDNS, Metrics Server and embedded peer-to-peer image distribution. Do not
-install duplicate charts. P2P needs an initial image source. No in-cluster
-registry, Git reconciler or default ingress controller is required.
+[Deploy](../deployment/platform.md) application resources on the existing SKS
+workload cluster. Reuse SKS DNS, metrics, CNI, CSI, snapshot services and
+Everoute LB. Core installs no CNI, CSI, MetalLB or kgateway. Do not take over
+vendor resources. Check ownership of each cluster-scoped CRD, webhook, class
+and controller before selecting application operators.
 
-| Namespace | Responsibility |
-| --- | --- |
-| `kube-system` | Reloader for opted-in workloads. Descheduler is optional; avoid evicting long-running accelerator workloads. |
-| `networking-system` | MetalLB L2, Gateway API and kgateway CRDs, kgateway, Gateway, ExternalDNS. No BGP, FRR or Cilium L2 advertisements. |
-| `security-system` | cert-manager issues certificates. trust-manager distributes public trust bundles, not private keys. Hosts need initial trust independently. |
-| `storage-system` | Integrate enterprise CSI. Use one owner for snapshot CRDs and controller. VolSync requires an independent repository. |
-| `monitoring-system` | node-exporter and kube-state-metrics. Choose local observability or external forwarding, not both. |
-
-Select site values and approved profiles as described in [deployment](../deployment/platform.md).
-Shared [database, storage and identity examples](shared-services.md) are optional.
-Cluster-scoped CRDs, classes and admission webhooks need a single owner, even
-when the components using them live in different namespaces.
+- Scope secret access, certificate issuance, trust distribution and reloads
+  to approved applications. Distribute public CA certificates, not signing keys.
+  Initial host and registry trust must exist before the first image pull.
+- Reference the [site entry point](networking.md) and existing StorageClass by
+  name. ELF CSI is for VM nodes on the same ELF cluster with ReadWriteOnce
+  (RWO) volumes. Request an approved file service for shared filesystem writes;
+  neither ELF RWO nor ZBS iSCSI provides filesystem RWX.
+- Confirm quotas, volume attachment limits, reclaim policy and snapshot class
+  compatibility. A same-array snapshot is not an independent backup.
 
 ## Acceptance
 
-1. Run `just verify`. Confirm DNS from a Pod and Service reachability from a different node. Test peer pulls with one eligible preloaded peer.
-2. Confirm Reloader restarts an opted-in test workload only after its referenced configuration changes.
-3. Provision and remount an enterprise CSI volume. Where enabled, restore a snapshot and an independent VolSync copy to new volumes; compare contents.
-4. Verify MetalLB reachability and speaker failover from a LAN client. Check Gateway `Programmed`, route `Accepted`, external DNS and the certificate chain. Limit DNS writes to delegated zones.
-5. Verify fresh samples on every node and send a test log. Trigger an alert, exercise a scoped silence and check that notifications resume. Repeat with public egress blocked.
+Use existing evidence for production checks. Obtain separate authorization for
+active probes, test writes, restores and fault exercises in an isolated scope.
+
+1. Match cluster identity and permissions to the approved target. Verify DNS,
+   uncached image pulls, cross-node Service access and DFW isolation.
+2. Check that only opted-in applications consume the intended secrets and
+   trust chain, and that rotation reaches clients without affecting SKS.
+3. Check Gateway `Programmed` and HTTPRoute `Accepted` and `ResolvedRefs` for
+   the intended parent, or the named Ingress class and assigned address.
+   Verify HTTPS, hostname and backend response through the VIP.
+4. Provision, write and remount an RWO volume. Test expansion and snapshot
+   restore where claimed. Restore an independent copy to a new volume and
+   compare contents, data age and elapsed time against recovery objectives.
+5. Test selected [shared services](shared-services.md) with public egress
+   blocked. Record failures separately from skipped or unverified capabilities.
 
 ## Grafana and dashboard sources
 
-The [local observability example](shared-services.md) uses Grafana Operator,
-not the stack's bundled Grafana. Vendir stages the original JSON under
-`kubernetes/dashboards/source/`. The release records SHA-256 checksums;
-Kustomize builds stable ConfigMaps for GrafanaDashboard references. Stage the
-VictoriaLogs plugin inside the approved Grafana image before disconnecting.
-Keep production dashboards in private configuration, with distinct UIDs and
-folders. Do not rely on UI edits to managed dashboards surviving reconciliation.
+Keep versioned dashboard JSON and stable UIDs. Stage plugins and dashboard
+assets before disconnection. Store production boards and permissions in
+private site configuration; UI edits to managed boards can be overwritten.
+See [observability deployment](../deployment/observability.md).

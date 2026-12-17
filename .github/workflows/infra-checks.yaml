@@ -33,34 +33,12 @@ jobs:
         with:
           version: "2026.12.8"
 
-      - name: Lint YAML, check Ansible syntax and render example servers
+      - name: Lint profiles and compile tools
         run: just lint
-      - name: Check default, staged and missing peer mirror policies
-        run: just check-mirrors
       - name: Check offline packaging and public inputs
         run: |
           python3 -m compileall -q scripts/offline kubernetes
           python3 .github/scripts/check-public.py
-
-  release-digests:
-    name: Infra Checks - Release digests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - *tools
-      - name: Generate read-only App token
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
-        uses: actions/create-github-app-token@v3
-        id: app-token
-        with:
-          client-id: ${{ secrets.APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-contents: read
-      - name: Verify AMD64 and ARM64 release digests
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
-        run: just check-release
 
   field-pack:
     name: Infra Checks - Field pack
@@ -76,7 +54,7 @@ jobs:
   success:
     name: Infra Checks - Success
     if: ${{ !cancelled() }}
-    needs: [lint, release-digests, field-pack]
+    needs: [lint, field-pack]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -1,24 +1,23 @@
 # Artifact ownership
 
-| Source | Consumer | Contract |
-| --- | --- | --- |
-| Zot | RKE2 containerd | Public image mirror during connected staging; explicitly imported local registry when isolated |
-| Forgejo Container Registry | Internal workloads | Site-built images by repository and approved digest |
-| Forgejo Releases | Operators | Versioned, approved site ZIP; not a container image endpoint |
-| HTTP package mirror | Deployment controller or nodes | Binary archives verified against the pinned SHA-256 |
-| Hangar | Transfer operators | Move or archive compatible OCI images between registries |
-| Site model store | Inference workers | Approved weights and datasets outside cluster and release ownership |
+| Source | Consumer and contract |
+| --- | --- |
+| GitHub release | Connected staging verifies the approved version and provenance before building the [site bundle](../devops/bundle.md). Public inputs are not a complete offline installation. |
+| Private Forgejo Releases | Field operators retrieve the unchanged site ZIP, checksums and detached signature. Verify against an independently provisioned signer before extraction. |
+| Forgejo Container Registry | Internal application images by repository and approved digest. Replicate separately from Git and release attachments. |
+| Zot | Imported upstream OCI images for SKS. Pull-through is a connected staging convenience only. |
+| `packages.example.internal` | External host operators verify signed APT metadata and compare standalone package hashes against independently approved checksums. |
+| Hangar | One-shot OCI transfer, not a registry or catalog. Test model media types, large layers and end-to-end digest preservation before transferring models. |
+| Site and vendor custodians | Model artifacts, licenses and restricted vendor software stay outside the public pack. Model preparation belongs to `model-factory`; applications consume the model API. |
 
-A pull-through cache miss still needs its upstream. Populate every manifest,
-architecture and layer before disconnection, protect required artifacts from
-retention jobs, then test from empty node caches with public egress denied.
-Registry rewrites must match the destination paths used during import. Trust
-private CAs on the controller and hosts *before* requesting any images.
+Record the site revision, selected profiles, image paths, architectures and
+digests for each release. Preserve complete manifest indexes and layers,
+including hook and init images; exclude retained releases from garbage
+collection. Have SKS operators establish registry trust and verify uncached
+pulls with public egress blocked. Do not ship private keys, kubeconfigs or
+access tokens in either ZIP.
 
-Hangar is a transfer tool, not a model catalog. Test the exact model media types,
-large layers and digest preservation before using it for OCI-packaged models.
-Use the site's native distribution path for raw weights. The public release does
-not grant redistribution rights for vendor drivers, datasets or models.
-
-Keep a separate recovery copy of the registry, release archives, Forgejo database,
-CA and Vault state. An S3 endpoint on the same host is not independent protection.
+Protect Forgejo data and database together. Keep independent recovery copies
+of release archives, registry content, CA and Vault state outside both SKS
+and [ops-01](../deployment/ops-01-operations.md). Test recovery without
+in-cluster authentication or public network access.

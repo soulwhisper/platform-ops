@@ -1,4 +1,4 @@
-"""Prepare digest-pinned charts or deploy a private RKE2 site using offline Helmfile."""
+"""Render customer extensions or operate on a single approved SKS workload API."""
 
 import argparse
 import hashlib
@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent
 CACHE = ROOT.parent / '.cache' / 'charts'
 LOCK = yaml.safe_load((ROOT / 'charts.lock.yaml').read_text())
 CATALOG = yaml.safe_load((ROOT / 'profiles.yaml').read_text())
+CATALOG.update(yaml.safe_load((ROOT / 'telemetry.yaml').read_text()))
+CONTRACT = yaml.safe_load((ROOT.parent / 'compatibility.yaml').read_text())
 PROFILES = {profile for release in CATALOG.values() for profile in release.get('profiles', ['core'])}
 
 
@@ -98,12 +100,48 @@ def remote_write(endpoint, path):
     }
 
 
+def check_site(site):
+    if site.get('target') != CONTRACT['deploymentTarget']:
+        sys.exit('Only a customer-sks workload site is supported')
+    if not re.fullmatch(r'1\.\d+\.\d+', str(site.get('kubeVersion', ''))):
+        sys.exit('Pin the customer Kubernetes kubeVersion as major.minor.patch')
+    arches = site.get('workloadArchitectures')
+    if not isinstance(arches, list) or not arches or not set(arches) <= {'amd64', 'arm64'}:
+        sys.exit('List the customer workloadArchitectures: amd64 and/or arm64')
+    if os.environ.get('PLATFORM_OFFLINE') == '1':
+        lock = json.loads((ROOT.parent / 'offline/manifest.json').read_text())
+        if not set(arches) <= set(lock['workload_arches']):
+            sys.exit('Offline images do not cover the selected workload architectures')
+
+
+def check_langfuse(values):
+    # Connection locations only. The profile binds Secrets and disables local storage.
+    def fields(mapping, prefix=''):
+        for key, value in mapping.items():
+            path = prefix + key
+            if isinstance(value, dict) and value:
+                yield from fields(value, path + '.')
+            else:
+                yield path, value
+
+    flat = dict(fields(values))
+    if set(flat) != {'langfuse.nextauth.url', 'postgresql.host', 'redis.host', 'clickhouse.host',
+                     's3.endpoint', 's3.bucket', 's3.region'} or not all(isinstance(v, str) and v for v in flat.values()):
+        sys.exit('Supply only the external Langfuse connection fields from the site example')
+    for field in ('langfuse.nextauth.url', 'clickhouse.host', 's3.endpoint'):
+        if not re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::[0-9]+)?/?', flat[field]):
+            sys.exit(f'Langfuse {field} requires an HTTPS origin')
+
+
 def plan(site, selected):
+    check_site(site)
     profiles = set(site.get('profiles', ['core']))
+    if 'observability-full' in profiles:
+        profiles.add('observability')
     if not profiles or not profiles <= PROFILES:
         sys.exit(f'Select profiles from: {sorted(PROFILES)}')
-    if {'observability', 'external-telemetry'} <= profiles:
-        sys.exit('Select only one of observability and external-telemetry')
+    if {'observability-full', 'external-telemetry'} <= profiles:
+        sys.exit('Select only one of observability-full and external-telemetry')
     enabled, skipped = set(site.get('enable', [])), set(site.get('skip', []))
     values = site.get('values', {})
     unknown = (enabled | skipped | set(values) | selected) - CATALOG.keys()
@@ -128,19 +166,22 @@ def plan(site, selected):
         if name == 'multica-route':
             if not {'edge', 'multica'} <= active:
                 continue
-            overlay = {'hostname': multica_hostname(values)}
+            hostname = multica_hostname(values)
+            overlay = dict(values['edge'], hostname=hostname)
+            if overlay.get('mode') not in CONTRACT['interfaces']['routing']:
+                sys.exit('Select an existing gateway or ingress for Multica')
         if release.get('site') and not overlay:
             sys.exit(f'Site values required: {name}')
         if name == 'external-dns' and not (overlay.get('domainFilters') and overlay.get('txtOwnerId')):
             sys.exit('Scope ExternalDNS to a delegated zone and a unique owner')
+        if name == 'external-dns' and values.get('edge', {}).get('mode') == 'ingress':
+            overlay = {'sources': ['ingress'], **overlay}
         if name == 'postgres' and 'plugin-barman-cloud' not in enabled:
             sys.exit('Enable plugin-barman-cloud for scheduled PostgreSQL backups')
-        if name == 'seaweedfs':
-            volumes = overlay.get('volume', {}).get('dataDirs')
-            if not all(overlay.get(part, {}).get('data', {}).get('storageClass') for part in ('master', 'filer')) or not volumes or not all(
-                d.get('storageClass') and d.get('type') == 'persistentVolumeClaim' for d in volumes
-            ):
-                sys.exit('Select enterprise CSI storage for every SeaweedFS component')
+        if name == 'langfuse':
+            check_langfuse(overlay)
+        if name == 'victoria-metrics-agent' and not overlay.get('config', {}).get('scrape_configs'):
+            sys.exit('Provide explicit customer scrape targets for external-telemetry')
         if release.get('chart') == 'resources':
             chart = ROOT / 'resources'
         else:
@@ -156,19 +197,63 @@ def plan(site, selected):
 
 
 def check_target(site, config, names):
-    # Do not let ambient Helm flags redirect sync away from the API checked below.
-    for key in list(os.environ):
-        if key.startswith('HELM_KUBE') or key in ('HELMFILE_KUBE_CONTEXT', 'HELMFILE_NAMESPACE'):
-            del os.environ[key]
-    os.environ['KUBECONFIG'] = str(config)
-    kubectl = ['kubectl', '--kubeconfig', config]
-    server = run(*kubectl, 'config', 'view', '--minify', '-o', 'jsonpath={.clusters[0].cluster.server}',
-                 stdout=subprocess.PIPE, text=True).stdout
-    if server != site['server'] or not server.startswith('https://'):
+    # First check the locally supplied credentials, before making any API request.
+    cli = ['kubectl', '--kubeconfig', str(config)]
+    view = json.loads(run(*cli, 'config', 'view', '-o', 'json', stdout=subprocess.PIPE).stdout)
+    if len(view.get('clusters') or []) != 1 or len(view.get('contexts') or []) != 1:
+        sys.exit('Supply a single-cluster, single-context customer kubeconfig')
+    cluster = view['clusters'][0]['cluster']
+    server = cluster['server']
+    if server != site.get('server') or not re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::\d+)?/?', server):
         sys.exit('Kubeconfig does not match the selected site API')
-    nodes = json.loads(run(*kubectl, 'get', 'nodes', '-o', 'json', stdout=subprocess.PIPE).stdout)['items']
-    if not nodes or not all('Ubuntu 22.04' in node['status']['nodeInfo']['osImage'] for node in nodes):
-        sys.exit('Expected Ubuntu 22.04 nodes')
+    if not site.get('context') or view.get('current-context') != site['context'] or cluster.get('insecure-skip-tls-verify'):
+        sys.exit('Require the pinned customer SKS context and verified TLS')
+    uid = site.get('namespaceUID', '')
+    if not re.fullmatch(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}', str(uid)):
+        sys.exit('Pin namespaceUID from the customer networking-system namespace')
+    os.environ['KUBECONFIG'] = str(config)
+
+    def get(*args):
+        return run(*cli, '--request-timeout=15s', 'get', *args, text=True, stdout=subprocess.PIPE).stdout
+
+    if get('namespace', CONTRACT['identityNamespace'], '-o', 'jsonpath={.metadata.uid}') != uid:
+        sys.exit('Customer SKS namespace identity mismatch; re-approve rebuilt clusters')
+    version = json.loads(get('--raw=/version'))['gitVersion']
+    if not re.fullmatch(r'v' + re.escape(site['kubeVersion']) + r'(?:[-+].*)?', version):
+        sys.exit('Requalify the customer Kubernetes version before deployment')
+    values = site.get('values', {})
+    if 'multica-route' in names:
+        edge = values['edge']
+        if edge['mode'] == 'gateway':
+            gateway = json.loads(get('gateways.gateway.networking.k8s.io', edge['gateway'],
+                                     '-n', 'networking-system', '-o', 'json'))
+            hostname = multica_hostname(values)
+            if not any(listener['name'] == edge['listener'] and listener['protocol'] == 'HTTPS'
+                       and listener['port'] == 443 and listener.get('hostname') in (None, hostname, '*.' + edge['domain'])
+                       for listener in gateway['spec']['listeners']):
+                sys.exit('Gateway lacks the selected HTTPS listener for Multica on port 443')
+        else:
+            get('ingressclass', edge['ingressClass'])
+            namespace = ['-n', 'servitor-apps']
+            if get('secret', edge['tlsSecret'], *namespace, '-o', 'jsonpath={.type}') != 'kubernetes.io/tls':
+                sys.exit('Expected a TLS Secret for Multica')
+            service = edge['annotations'].get(edge.get('entryServiceAnnotation'))
+            if not service or get('service', service, *namespace, '-o', 'jsonpath={.spec.type}') != 'LoadBalancer':
+                sys.exit('Bind Ingress to an existing LoadBalancer entry Service')
+    storage = set()
+    if 'postgres' in names:
+        storage.add(values['postgres']['storageClass'])
+    if 'application-backup' in names:
+        backup = values['application-backup']
+        storage.add(backup['storageClass'])
+        get('volumesnapshotclasses.snapshot.storage.k8s.io', backup['snapshotClass'])
+        get('pvc', backup['sourcePVC'], '-n', 'servitor-apps')
+    if 'multica' in names:
+        persistence = values['multica']['backend'].get('uploads', {}).get('persistence', {})
+        if persistence.get('storageClass'):
+            storage.add(persistence['storageClass'])
+    for name in sorted(storage):
+        get('storageclass', name)
     # An omitted profile does not uninstall its releases. A mode switch needs
     # an approved retirement of the former agent before starting the new one.
     agents = {'victoria-metrics-agent', 'victoria-metrics-k8s-stack'}
@@ -194,6 +279,11 @@ def collect_images(data):
 
 
 def deploy(command, directory, site, selected, images):
+    # Never inherit a cluster, namespace override or credentials from the shell.
+    for key in list(os.environ):
+        if key.startswith('HELM_KUBE') or key in ('HELMFILE_KUBE_CONTEXT', 'HELMFILE_NAMESPACE', 'HELM_NAMESPACE'):
+            del os.environ[key]
+    os.environ['KUBECONFIG'] = os.devnull
     with tempfile.TemporaryDirectory() as work:
         releases = []
         for name, chart, namespace, layers in plan(site, selected):
@@ -210,22 +300,29 @@ def deploy(command, directory, site, selected, images):
         state = Path(work) / 'plan.yaml'
         state.write_text(json.dumps({'plan': releases}))
         helmfile = ['helmfile', '--file', ROOT / 'helmfile.yaml.gotmpl', '--state-values-file', state, '--skip-deps']
-        if command == 'install':
+        live = command in ('install', 'preflight')
+        if live:
             domains = r'example\.(org|com|net)\b' if site.get('useExampleLab') is True else r'example\.(internal|org|com|net)\b'
             if not directory.is_absolute() or re.search(domains, json.dumps(site)):
                 sys.exit('Use an absolute private site path and replace example endpoints (or opt into the ops-01 lab)')
-            config = directory / 'kubeconfig'
-            check_target(site, config, {release['name'] for release in releases})
-            helmfile.extend(['--kubeconfig', config])
-        # Validate every selected chart before mutating the first namespace.
-        output = {'images': subprocess.PIPE, 'install': subprocess.DEVNULL, 'render': None}[command]
-        manifest = run(*helmfile, 'template', '--kube-version', '1.37.0', '--include-crds', stdout=output).stdout
-        if command == 'install':
-            run(*helmfile, 'sync', '--reset-values', '--hide-notes')
-        elif command == 'images':
-            # CRD enums may contain bare '=' and other YAML 1.1 implicit tags.
+        # Resolve all charts against the approved customer version before any live request.
+        inventory = command == 'images' or live and os.environ.get('PLATFORM_OFFLINE') == '1'
+        output = subprocess.PIPE if inventory else None if command == 'render' else subprocess.DEVNULL
+        manifest = run(*helmfile, 'template', '--kube-version', site['kubeVersion'], '--include-crds', stdout=output).stdout
+        if inventory:
             for obj in yaml.load_all(manifest, Loader=getattr(yaml, 'CBaseLoader', yaml.BaseLoader)):
                 images.update(collect_images(obj))
+            if live and images:
+                run(sys.executable, ROOT.parent / 'scripts/offline/bundle.py', 'check-images',
+                    input='\n'.join(sorted(images)) + '\n', text=True)
+        if live:
+            config = directory / 'kubeconfig'
+            check_target(site, config, {release['name'] for release in releases})
+            if command == 'install':
+                run(*helmfile, '--kubeconfig', config, '--kube-context', site['context'],
+                    'sync', '--reset-values', '--hide-notes')
+            else:
+                print('Customer SKS target and selected prerequisites verified')
 
 
 def main():
@@ -233,9 +330,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('prepare')
-    for command in ('install', 'render', 'images'):
+    for command in ('install', 'preflight', 'render', 'images'):
         sub = commands.add_parser(command)
-        if command == 'install':
+        if command in ('install', 'preflight'):
             sub.add_argument('site', type=Path)
         else:
             sub.add_argument('--site', type=Path)
@@ -251,7 +348,7 @@ def main():
     selected = set(args.names)
     if args.site is None:
         # Exercise all compatible examples; never render two agents into the same cluster.
-        exclude = 'observability' if 'victoria-metrics-agent' in selected else 'external-telemetry'
+        exclude = 'observability-full' if 'victoria-metrics-agent' in selected else 'external-telemetry'
         site['profiles'] = PROFILES - {exclude}
         site['skip'] = []
         site['enable'] = [k for k, v in CATALOG.items() if v.get('optional') and exclude not in v.get('profiles', [])]
@@ -262,7 +359,7 @@ def main():
             # The public inventory cannot export a private, site-built Grafana image.
             images.discard(site['values']['observability']['grafanaImage'])
             if not selected:
-                external = dict(site, profiles=['external-telemetry'], enable=[])
+                external = dict(site, profiles=['external-telemetry'], enable=['victoria-logs-collector'])
                 deploy('images', None, external, set(), images)
         print(*sorted(images), sep='\n')
 

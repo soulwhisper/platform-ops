@@ -7,19 +7,10 @@ NAME=platform-ops-${TAG}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 PACK=$WORK/$NAME
-RKE2=infrastructure/rke2
-mkdir -p "$PACK/.cache/rke2" dist
+mkdir -p "$PACK" dist
 # No recursive copies: a checkout can also contain credentials and site inputs.
 mapfile -t files < .github/field-pack.files
 cp --parents -- "${files[@]}" "$PACK"
-
-for arch in amd64 arm64; do
-  version=$(yq -er ".rke2_releases.$arch.version" "$RKE2/version.yaml")
-  digest=$(yq -er ".rke2_releases.$arch.sha256" "$RKE2/version.yaml")
-  file="$PACK/.cache/rke2/rke2-$version-$arch.tar.gz"
-  curl -fsSL --retry 3 "https://github.com/rancher/rke2/releases/download/${version/+/%2B}/rke2.linux-$arch.tar.gz" -o "$file"
-  printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
-done
 
 # Build from reviewed inputs in the staging tree, never from the operator's cache.
 (
@@ -58,6 +49,29 @@ cp kubernetes/site.example.yaml "$WORK/site/site.yaml"
 reject_install 'replace example endpoints'
 yq '.useExampleLab = true' kubernetes/site.example.yaml > "$WORK/site/site.yaml"
 reject_install 'Kubeconfig does not match'
+yq -i '.target = "sunmao"' "$WORK/site/site.yaml"
+reject_install 'Only a customer-sks workload site'
+yq -i '.target = "customer-sks" | .server = "https://127.0.0.1:1"' "$WORK/site/site.yaml"
+reject_install 'pinned customer SKS context'
+yq -i '.context = "unrelated"' "$WORK/site/site.yaml"
+reject_install 'Pin namespaceUID'
+# A normal SKS render needs no service key, AI backend or ambient kubeconfig.
+KUBECONFIG="$WORK/site/kubeconfig" just render --site "$WORK/site" > "$WORK/core.yaml"
+if grep -Eq '^kind: (IPAddressPool|L2Advertisement|Gateway|StorageClass|VolumeSnapshotClass)$' "$WORK/core.yaml"; then
+  echo 'Core must not claim managed network or storage resources' >&2
+  exit 1
+fi
+yq '.profiles = ["observability"]' kubernetes/site.example.yaml > "$WORK/site/site.yaml"
+just render --site "$WORK/site" > "$WORK/light.yaml"
+grep -Fq 'target_label: instance' "$WORK/light.yaml"
+printf 'baseURL: https://example.internal/v1\nmodel: sample\n' > "$WORK/site/inference.yaml"
+touch "$WORK/site/inference.token"
+chmod 644 "$WORK/site/inference.token"
+if just check-inference "$WORK/site" 2>"$WORK/token-error"; then exit 1; fi
+grep -Fq 'chmod 600' "$WORK/token-error"
+chmod 600 "$WORK/site/inference.token"
+if just check-inference "$WORK/site" 2>"$WORK/token-error"; then exit 1; fi
+grep -Fq 'Expected a single application token' "$WORK/token-error"
 just render edge > "$WORK/edge.yaml"
 if grep -q '^kind: HTTPRoute$' "$WORK/edge.yaml"; then
   echo 'The edge release must not depend on application namespaces' >&2
@@ -80,6 +94,12 @@ jq -e --arg repo "${repo%%[:@]*}" '
 yq -e 'select(.kind == "ObjectStore") | .spec.retentionPolicy == "14d"' "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "ScheduledBackup") | .spec.immediate and .spec.schedule == "0 30 3 * * *"' "$WORK/site-resources.yaml"
 yq -e 'select(.kind == "HTTPRoute") | .spec.hostnames[0] == "multica.apps.example.internal"' "$WORK/site-resources.yaml"
+yq -e 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].namespace == "networking-system"' "$WORK/site-resources.yaml"
+yq '.values.edge += {"mode":"ingress","ingressClass":"customer","tlsSecret":"app-tls","annotations":{"example.org/owner":"apps"}}' \
+  "$WORK/valid.yaml" > "$WORK/site/site.yaml"
+just render --site "$WORK/site" edge multica multica-route > "$WORK/ingress.yaml"
+yq -e 'select(.kind == "Ingress") | .spec.tls[0].secretName == "app-tls" and .spec.ingressClassName == "customer"' "$WORK/ingress.yaml"
+cp "$WORK/valid.yaml" "$WORK/site/site.yaml"
 
 reject_route() {
   local expected=$1
@@ -110,7 +130,7 @@ for url in http://multica.apps.example.internal https://multica.apps.example.int
 done
 reject_url 'https://multica.apps.example.internal:invalid' 'Invalid Multica appUrl'
 # A site must not install competing local and remote collectors.
-yq '.profiles = ["core", "observability", "external-telemetry"]' kubernetes/site.example.yaml > "$WORK/site/site.yaml"
+yq '.profiles = ["core", "observability-full", "external-telemetry"]' kubernetes/site.example.yaml > "$WORK/site/site.yaml"
 if just render --site "$WORK/site" > /dev/null 2>"$WORK/profile-error"; then
   echo 'Conflicting telemetry profiles were accepted' >&2
   exit 1

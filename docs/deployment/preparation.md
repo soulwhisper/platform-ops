@@ -1,125 +1,66 @@
 # Field preparation checklist
 
-Use this before scheduling an installation. Keep the completed copy in the
-site's private records, not in the release pack. For each item record the
-owner, resource ID or endpoint, capacity or version, verification date and
-evidence. Record secret references, never credentials. Mark optional items
-not applicable with a reason.
+Keep the completed checklist in private site records. For each item record the
+owner, version or resource ID, date, result and evidence. Record secret
+references only. A missing requirement blocks the affected capability; it does
+not select an alternative automatically.
 
-## Site prerequisites
+## Confirm the workload target
 
-- [ ] Reserve [node addresses and non-overlapping CIDRs](../design/networking.md).
-  Prepare the [ops-01 example](ops-01.md) or equivalent independent services.
-  Include `/opt/apps/` bind mounts in the backup plan; use service-consistent
-  database and Vault snapshots, not a live file copy.
-- [ ] Provide TLS trust and scoped routes to S3, telemetry and identity endpoints.
-  Use separate recovery credentials usable while Kubernetes is down.
-- [ ] Supply images externally or preload all nodes. For RKE2 P2P,
-  allow TCP 5001 and 9345 between participating nodes. Keep peer traffic private.
+- [ ] Obtain the existing user-facing SKS VM cluster handoff. Independently
+  match the private site `server`, context, `networking-system` namespace UID
+  and `kubeVersion` to the authorized target. Confirm CA trust, least-privilege
+  access, namespace ownership, quotas and available CPU, memory and storage.
+  Stop on mismatch. Never discover targets by probing other clusters.
+- [ ] Check the [decision catalog](../design/stage-2.md) against installed
+  builds, active licenses, compatibility matrices, capacity limits, support
+  contacts and renewal dates. Confirm the SKS lifecycle and recovery owner.
+  Review existing operators, CRDs and webhooks for ownership conflicts.
+- [ ] Confirm [network reservations](../design/networking.md): routed EIC
+  VLAN pool and spare IPs, return paths, MTU, DFW rules, DNS and synchronized
+  time. Obtain the Everoute VIP and either an existing Gateway with an
+  authorized HTTPS listener or a named IngressClass and TLS Secret. Record
+  certificate renewal ownership. No BGP or new network controller is needed.
+- [ ] Obtain matching ELF RWO StorageClass and snapshot details, quotas,
+  attachment limits, expansion and reclaim behavior. Identify an external
+  file service if shared writes are required.
 
-## Before RKE2 bootstrap
+Sunmao is a standalone service. Its backend is not visible by default from the
+workload cluster. Installation requires neither Sunmao credentials nor any
+Sunmao connection. For applications that need inference, arrange a separate,
+authorized [model API qualification](../design/stage-2.md#accelerator-acceptance).
 
-- [ ] **Release owner:** select an approved pack tag and checksum. Retain the
-  original archive, site configuration revision and last known-good release.
-  Identify who can approve changes and who can recover the environment.
-- [ ] **Compute:** reserve [three servers](hosts.md), CPU, RAM, SSD capacity,
-  datastore headroom and physical failure domains. Record machine identities,
-  OS, architecture, kernel, disk UUIDs and mounts. Confirm console access and
-  reboot persistence before installing. Budget separately for image imports,
-  logs, local snapshots and concurrent workloads.
-- [ ] **Controller:** provide a trusted management host with SSH, verified host
-  keys, non-interactive sudo on each server and a secure location for the
-  private [inventory](inventory.md), admin kubeconfig and recovery material.
-- [ ] **Addressing:** reserve three fixed node IPs, hostnames, VLAN, gateway and
-  DNS records. Check pod and Service ranges against site routes, VPNs and
-  other clusters. Verify forward resolution and synchronized time using site
-  DNS and NTP servers. Check the effective MTU including VXLAN overhead.
-- [ ] **Connectivity:** test the [required network paths](hosts.md#network-paths)
-  in both directions where applicable. For a stable API endpoint, provision
-  TCP forwarding on 6443 and 9345 before bootstrap. Confirm the seed can
-  serve as the only healthy backend. Exclude internal endpoints and cluster
-  ranges from outbound proxies.
-- [ ] **Supply and trust:** verify access from the actual controller and nodes
-  to their package sources, registries and backup destinations. Distribute
-  trusted CA roots and scoped credentials. For disconnected sites complete
-  the offline checks below before starting any server.
+## Stage the field release
 
-## Backup and recovery destinations
+- [ ] Prepare [ops-01](ops-01.md) or equivalent external services. The example
+  uses `172.19.162.11` for HTTPS and `172.19.162.100` for DNS and NTP. Establish
+  trust, scoped registry access, Vault policies and independent emergency access.
+- [ ] Select the approved GitHub revision. Verify the [offline bundle](air-gapped.md)
+  and publish the signed site release through [private Forgejo](ops-01-operations.md).
+  Retain the prior ZIP, signer trust, checksums, private site revision, profile
+  selection and restore points. Name the change and rollback approvers.
+- [ ] Rehearse on a clean operator host without public egress. Verify all tools,
+  charts, dependencies, dashboard assets and image digests, including hooks,
+  init containers and every required platform. Confirm uncached pulls through
+  the approved SKS registry path. Review rendered resources before application.
+- [ ] For selected [shared services](../design/shared-services.md), confirm
+  database and identity dependencies, private secrets, isolated runtime access,
+  telemetry destinations, retention, notification contacts and maintenance windows.
 
-Choose destinations outside the cluster and its primary storage failure
-domain. They must remain accessible when Kubernetes and in-cluster identity
-services are unavailable. Bootstrap does not configure these backups.
+## Prove recovery before accepting state
 
-| Protect | Suggested site destination | Recovery evidence |
-| --- | --- | --- |
-| RKE2 etcd snapshots | Encrypted, versioned off-cluster S3-compatible bucket or secured backup server | Restore a snapshot in an isolated environment and verify API objects. |
-| Matching RKE2 server token, backup keys and CA recovery material | Independently accessible secret vault with restricted emergency access | Retrieve the token version matching the snapshot and verify decryption. |
-| Persistent volumes | VolSync repository on independent storage; CSI snapshots for short-term recovery | Restore a new PVC and compare file contents. A snapshot on the same array is not an independent backup. |
-| PostgreSQL and identity data | Database-native backups and WAL archive in a separate protected bucket | Restore to a chosen time and verify application login. |
-| Site configuration and release artifacts | Private versioned configuration store and immutable artifact archive | Rebuild the controller inputs and verify checksums without public access. |
+Agree data loss and restore time limits, retention, encryption, immutability,
+backup schedules and stale-backup escalation. Use independent S3 outside both
+SKS and ops-01 failure domains. Preserve access when cluster identity is down.
 
-- [ ] Agree on acceptable data loss (RPO), restore time (RTO), schedules,
-  retention, encryption, immutability and capacity for each dataset. Assign
-  an owner for failed or stale backups. Test write, read and restore access.
-- [ ] Before accepting persistent workloads, record a recovery exercise with
-  the actual elapsed time and recovered data timestamp. See [recovery
-  boundaries](rke2.md#retry-and-recovery-boundaries).
+| Dataset | Required evidence |
+| --- | --- |
+| SKS infrastructure | Operator-provided recovery record for the deployed version and topology. |
+| Application volumes | Restore an independent backup to a fresh PVC and compare contents. Same-array snapshots alone do not qualify. |
+| PostgreSQL and identity | Restore native backup and WAL to an isolated target at the chosen time; verify a client login. |
+| Releases and operations | Recover signed artifacts, private inputs and service-consistent `/opt/apps/` backups, including Forgejo, Vault and CA recovery material, without public access. |
 
-## Air-gapped images and artifacts
-
-The public ZIP includes both RKE2 **binary** archives, not the container images.
-Build the [site ZIP](../devops/bundle.md) before disconnecting.
-Prepare a transfer manifest with source, version, architecture, digest and
-internal destination. Verify it before export and after import.
-
-- [ ] **Controller:** verify the [offline launcher and toolchain](air-gapped.md)
-  on a clean controller with SSH, Bash and no populated package caches.
-- [ ] **Hosts:** provide approved OS images, signed APT metadata and the full
-  dependency set for [Ubuntu preparation](../../infrastructure/rke2/tasks/ubuntu.yaml).
-  Include kernel modules for each installed kernel and CPU architecture.
-- [ ] **RKE2:** obtain the [pinned release](../../infrastructure/rke2/version.yaml)
-  image bundles and checksums for each target architecture. Include core and
-  Cilium images, not just the default CNI. Follow the [RKE2 air-gap guide](https://docs.rke2.io/install/airgap)
-  to preload archives in `/var/lib/rancher/rke2/agent/images/` on every node
-  before first start, or populate an external site registry and provision
-  `/etc/rancher/rke2/registries.yaml` with mirror and trust settings. The
-  controller's tarball cache does not mirror images.
-- [ ] **Selected add-ons:** stage versioned Helm charts, dependencies, CRDs,
-  values and all referenced images, including hooks, init containers, CSI
-  sidecars, backup movers and test workloads. Include the issuer chain and
-  any required license files. Do not depend on a registry installed later.
-- [ ] **Rehearsal:** with public egress blocked, test a clean controller and
-  fresh nodes. Confirm package installation, image imports, `just verify`
-  and a test workload. Run `just check-release` on the connected staging
-  host, not inside the disconnected network.
-
-## Before enabling site-dependent components
-
-These are prerequisites for the [Core design](../design/core.md), not
-requirements for an empty cluster.
-
-- [ ] **Storage:** obtain the enterprise CSI driver, StorageClass names,
-  access modes, quotas, snapshot support and a VolSync destination.
-- [ ] **SeaweedFS:** reserve enterprise CSI capacity for standard and doubled
-  data copies, metadata and growth. Test independent data and metadata recovery.
-- [ ] **Multica:** select a runtime host, preferably one dedicated worker.
-  Verify backend authentication and task execution from that host.
-- [ ] **Exposure:** reserve a MetalLB address pool outside DHCP, node and
-  API addresses. Confirm Layer 2 reachability, ARP failover, speaker traffic
-  between nodes, application DNS, load balancer ports and TLS issuer access.
-  Reserve an ExternalDNS ownership ID and zone-scoped provider credentials.
-- [ ] **Database and identity:** reserve CNPG storage and an independent backup
-  destination or supply an existing PostgreSQL endpoint. Prepare Authentik
-  secrets, directory access, redirect URLs, trust and emergency access.
-- [ ] **Monitoring:** size VMSingle and VictoriaLogs retention, identify scrape and probe
-  targets, authorize exporter access and supply an Alertmanager relay
-  destination for test alerts. Assign owners for maintenance silences.
-- [ ] **Grafana:** stage the operator and Grafana images, required plugins and
-  [managed dashboard JSON](../design/core.md#grafana-and-dashboard-sources).
-  Assign folder permissions and keep production boards in private site
-  configuration. Test imports without access to public dashboard catalogs.
-- [ ] **Operations:** assign namespace owners, RBAC, resource quotas, metrics
-  retention, notification contacts and maintenance windows.
-- [ ] **Standalone Ascend:** stage approved Ubuntu 22.04 media, matching
-  firmware, driver, runtime integration, device plugin and NPU test image.
-  Check [host compatibility](hosts.md#standalone-ascend-servers) separately.
+Record recovered timestamps and elapsed time. Obtain explicit approval for
+active drills. Complete [core acceptance](../design/core.md#acceptance) after
+[deployment](platform.md); use the [fallback runbook](../runbooks/fallback.md)
+only under a separate change decision.

@@ -1,22 +1,27 @@
 ---
-# Copy to a private SITE/site.yaml and replace example settings before install.
-server: https://172.19.162.20:6443
+# Copy outside the checkout. The application platform team supplies these pins.
+target: customer-sks
+server: https://sks.example.internal:6443
+context: customer-apps
+namespaceUID: replace-from-customer-networking-system
+kubeVersion: '1.37.0'
+workloadArchitectures: [amd64]
 profiles: [core]
-# Optional profiles: database, storage, identity, collaboration and either
-# observability (local) or external-telemetry (forward to existing services).
 enable: []
-# The example CoreDNS zone is static. Remove this skip for a writable delegated zone.
-skip: [external-dns]
+# Omit controllers already owned by the customer platform team.
+skip: []
 externalTelemetry: https://ingest.example.internal
 values:
   edge:
-    addresses: [172.19.162.110-172.19.162.139]
+    roots: site-roots
     domain: apps.example.internal
-  # Requires a writable delegated zone. Skip external-dns for static DNS.
+    mode: gateway
+    gateway: applications
+    listener: https
   external-dns:
     provider: {name: rfc2136}
     domainFilters: [apps.example.internal]
-    txtOwnerId: rke2-example
+    txtOwnerId: customer-apps
     extraArgs:
       rfc2136-host: dns.example.internal
       rfc2136-zone: apps.example.internal
@@ -25,12 +30,12 @@ values:
     env:
       - name: EXTERNAL_DNS_RFC2136_TSIG_SECRET
         valueFrom: {secretKeyRef: {name: external-dns, key: tsig-secret}}
-  seaweedfs:
-    master: {data: {storageClass: enterprise-csi}}
-    volume:
-      dataDirs:
-        - {name: data1, type: persistentVolumeClaim, storageClass: enterprise-csi, size: 200Gi, maxVolumes: 0}
-    filer: {data: {storageClass: enterprise-csi}}
+  application-backup:
+    sourcePVC: application-uploads
+    storageClass: enterprise-csi
+    snapshotClass: enterprise-snapshots
+    repository: application-restic
+    schedule: '30 1 * * *'
   postgres:
     imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie
     storageClass: enterprise-csi
@@ -39,11 +44,33 @@ values:
     instances: 3
     retentionPolicy: 30d
     schedule: '0 0 2 * * *'
-    backupPath: s3://backup-example/rke2/authentik
+    backupPath: s3://backup-example/customer-apps/authentik
     endpoint: https://s3.example.internal
   observability:
-    probe: https://git.example.internal
     grafanaImage: git.example.internal/platform/grafana-with-logs:13.4.0
+    probe: https://multica.apps.example.internal/health
+    metricsQuery: https://metrics.example.internal
+    metricsWrite: https://ingest.example.internal/api/v1/write
+  victoria-metrics-agent:
+    config:
+      global: {external_labels: {cluster: sks-example}}
+      scrape_configs:
+        - job_name: application
+          scheme: https
+          static_configs: [{targets: ['metrics.apps.example.internal:443']}]
+  langfuse:
+    langfuse:
+      nextauth: {url: https://langfuse.apps.example.internal}
+    postgresql:
+      host: postgres.example.internal
+    redis:
+      host: cache.example.internal
+    clickhouse:
+      host: https://clickhouse.example.internal
+    s3:
+      endpoint: https://s3.example.internal
+      bucket: langfuse-events
+      region: us-east-1
   multica:
     backend:
       config:

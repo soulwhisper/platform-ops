@@ -5,7 +5,6 @@
     "github>soulwhisper/platform-ops//.renovate/custom.json5"
   ],
   "includePaths": [
-    "infrastructure/rke2/version.yaml",
     ".github/workflows/*.yaml",
     ".mise.toml",
     "examples/ops-01/*.yaml",

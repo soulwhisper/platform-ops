@@ -1,30 +1,29 @@
-# Single RKE2 cluster
+# SmartX application platform
 
-Bootstrap three Ubuntu Server 22.04 LTS VMs as schedulable RKE2 servers with
-embedded etcd. Two members must remain available. One hypervisor is one
-failure domain. Add worker nodes separately; accelerators are not a prerequisite.
+Deploy only to the **existing user-facing SKS VM workload cluster**. The
+operator pins the API server, context, `networking-system` namespace UID
+and Kubernetes version in private site configuration. No other cluster is
+a deployment target.
 
-| Layer | Responsibility | Owner |
+| Owner | Responsibility | Handoff to applications |
 | --- | --- | --- |
-| External | DNS, NTP, CA, Vault, registry, releases, S3 and recovery | Site or [ops-01](../deployment/ops-01.md) |
-| Bootstrap | OS preparation, cluster join, Cilium and embedded mirror | Ansible and RKE2 |
-| Cluster core | Traffic, trust, storage integration and local collection | [Pinned charts](core.md) |
-| Shared services | Databases, identity, monitoring backends and collaboration | [Optional examples](shared-services.md) or external endpoints |
-| Compute | Accelerator discovery, quotas, scheduling and inference | [Stage 2 plan](stage-2.md) |
+| SmartX infrastructure operators | CloudTower, SMTX OS/ELF, SKS lifecycle, capacity, node replacement and infrastructure recovery | Supported cluster, scoped access, availability and recovery evidence |
+| Network and storage operators | Everoute EIC, IPAM, DFW, LB and adapter; ELF CSI and snapshots | [Routed connectivity and entry point](networking.md), existing classes and quotas |
+| Site operations | DNS, NTP, PKI, Vault, artifact distribution and independent S3 | [External services](../deployment/ops-01.md), trust roots and secret references |
+| Application operators | [Core integration](core.md), [shared services](shared-services.md), workload configuration, acceptance and data recovery | Versioned releases and service contracts |
+| Sunmao AI service owner | Standalone AI platform, including its own Kubernetes, compute and inference | Authorized HTTPS model API only; [decision catalog](stage-2.md) |
 
-No Git reader, Flux or automatic upgrades run in the cluster. The deployment
-controller applies approved releases explicitly. Record the archive hash, private
-configuration revision, selected profiles and restore points together.
+By default the user-facing SKS cluster does not see the standalone Sunmao
+backend. This is an access boundary, not a claim about its Kubernetes
+distribution or topology. Installation requires no Sunmao access or discovery.
+An optional model API check is a separate operation. Never obtain the
+backend kubeconfig, use SSH to access the backend, inspect or configure its
+components, install drivers, or reuse its internal services. This boundary
+applies to deployment, diagnostics and recovery.
 
-## When to split
-
-Use a standalone infrastructure cluster or managed services in production when
-compute maintenance must not interrupt authentication, telemetry or databases.
-Keep node-local agents, service exposure, device plugins and storage integration
-on the compute side. Publish authenticated endpoints with site DNS and CA trust;
-do not share administrator kubeconfigs or depend on remote cluster-local DNS.
-
-Removing a profile is not a data migration. Back up state, restore on the target,
-verify access, cut over clients, and keep the old endpoint available for rollback
-until the new service passes its recovery checks. Never apply the fresh-install
-playbooks to convert an existing cluster or change its CIDRs in place.
+Field changes are manual: verify the [signed release](artifacts.md) from
+private Forgejo, review the site-specific plan and apply approved profiles.
+No Git reconciliation or internal dependency updater changes the site.
+Purchased options remain cold until separately approved; see the
+[fallback runbook](../runbooks/fallback.md). A vendor alternative is not an
+independent disaster recovery copy.

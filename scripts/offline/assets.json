@@ -24,11 +24,6 @@
     "amd64": "dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8",
     "arm64": "266da77a984d697e61062c7e37ddfee81b95804913ea7e564a9188a04784d871"
   },
-  "tools/vendir": {
-    "url": "https://github.com/carvel-dev/vendir/releases/download/v{vendir}/vendir-linux-{arch}",
-    "amd64": "9d1099f48f04882a716934178bb9ba8f2373c96b0bea536540106757bc4081e3",
-    "arm64": "60b5331f0f68e374df3e283744ca7b28b69015d388c432a4dbd14d3202ec6fce"
-  },
   "tools/yq": {
     "url": "https://github.com/mikefarah/yq/releases/download/v{yq}/yq_linux_{arch}",
     "amd64": "8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f",
@@ -43,33 +38,6 @@
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10%2B20261201-{cpu}-unknown-linux-gnu-install_only_stripped.tar.gz",
     "amd64": "5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589",
     "arm64": "c621a9b25eeca6cd6f5d0d7c5b555c3a5d6035703986b0e14625cc181e83a34c"
-  },
-  "rke2/{arch}/rke2-images-core.linux-{arch}.tar.zst": {
-    "url": "https://github.com/rancher/rke2/releases/download/{rke2}/rke2-images-core.linux-{arch}.tar.zst",
-    "amd64": "2b2341ceb775d03161408b5ffea86692f2415e25f7cfcf5d2181071edf8c357f",
-    "arm64": "e329677eb9ec51e15d2d959f44b6ce1d2f2a6fe89af0e95953383e513cd86218"
-  },
-  "rke2/{arch}/rke2-images-cilium.linux-{arch}.tar.zst": {
-    "url": "https://github.com/rancher/rke2/releases/download/{rke2}/rke2-images-cilium.linux-{arch}.tar.zst",
-    "amd64": "e8ec55441edb7eb08991d3aee62f09ec985c2e4f517fc04ed23f839d05933260",
-    "arm64": "816761dba502be8fe358693e512d4a88890ec6a8e8c1d85f40c0b34c81405fef"
-  },
-  "wheels/ansible_core-2.22.1-py3-none-any.whl": {"any": "12faa3d9d61e4334bc8b38be6bb896196feafd240778c119f31e901329a79b59"},
-  "wheels/packaging-26.4-py3-none-any.whl": {"any": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"},
-  "wheels/jinja2-3.1.6-py3-none-any.whl": {"any": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"},
-  "wheels/pycparser-3.12-py3-none-any.whl": {"any": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"},
-  "wheels/resolvelib-1.2.1-py3-none-any.whl": {"any": "fb06b66c8da04172d9e72a21d7d06186d8919e32ae5ab5cdf5b9d920be805ac2"},
-  "wheels/cffi-2.1.1-cp314-cp314-manylinux2014_{cpu}.manylinux_2_17_{cpu}.whl": {
-    "amd64": "b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96",
-    "arm64": "58acb8ab8e295e6c5ea12f888cbb13cf21511ef2a3303a23f4325c29d17fe5c1"
-  },
-  "wheels/cryptography-51.0.1-cp311-abi3-manylinux_2_34_{cpu}.whl": {
-    "amd64": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54",
-    "arm64": "5aab91224c3816f77309554a2ffa0d00df12c335fee028e17d448678a2bd71c3"
-  },
-  "wheels/markupsafe-3.0.4-cp314-cp314-manylinux2014_{cpu}.manylinux_2_17_{cpu}.manylinux_2_28_{cpu}.whl": {
-    "amd64": "a8e9f292fcda89b324f2f5c91d13f1424a153e40fc2756f38ee23b15835ff300",
-    "arm64": "1caa2fa5a6184fb233153b35f654e6687bd555476f6170f29d8ee9be1a8b0af9"
   },
   "wheels/pyyaml-6.0.3-cp314-cp314-manylinux2014_{cpu}.manylinux_2_17_{cpu}.manylinux_2_28_{cpu}.whl": {
     "amd64": "c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5",

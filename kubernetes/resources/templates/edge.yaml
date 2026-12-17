@@ -1,68 +1,48 @@
 {{- if eq .Release.Name "edge" }}
-apiVersion: metallb.io/v1beta1
-kind: IPAddressPool
-metadata: {name: applications}
-spec:
-  addresses: {{ required "Reserve MetalLB addresses" .Values.addresses | toJson }}
----
-apiVersion: metallb.io/v1beta1
-kind: L2Advertisement
-metadata: {name: applications}
-spec:
-  ipAddressPools: [applications]
----
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata: {name: site-ca}
-spec:
-  ca: {secretName: site-issuing-ca}
----
 apiVersion: trust.cert-manager.io/v1alpha1
 kind: Bundle
-metadata: {name: site-ca}
+metadata: {name: platform-ops-roots}
 spec:
   sources:
-    - configMap: {name: site-roots, key: ca.crt}
+    - configMap: {name: {{ required "Set trust source ConfigMap" .Values.roots | quote }}, key: ca.crt}
   target:
     configMap: {key: ca.crt}
     namespaceSelector:
       matchLabels: {platform-ops/trust: 'enabled'}
----
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata: {name: applications}
-spec:
-  secretName: applications-tls
-  dnsNames: [{{ printf "*.%s" (required "Set application domain" .Values.domain) | quote }}]
-  issuerRef: {name: site-ca, kind: ClusterIssuer}
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: Gateway
-metadata: {name: applications}
-spec:
-  gatewayClassName: kgateway
-  listeners:
-    - name: https
-      port: 443
-      protocol: HTTPS
-      hostname: {{ printf "*.%s" .Values.domain | quote }}
-      tls:
-        mode: Terminate
-        certificateRefs: [{name: applications-tls}]
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchExpressions:
-              - {key: kubernetes.io/metadata.name, operator: In, values: [servitor-apps, monitoring-system]}
 {{- end }}
 {{- if eq .Release.Name "multica-route" }}
+{{- if eq .Values.mode "gateway" }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata: {name: multica}
 spec:
-  parentRefs: [{name: applications, namespace: networking-system}]
-  hostnames: [{{ required "Set the Multica hostname" .Values.hostname | quote }}]
+  parentRefs:
+    - name: {{ required "Set customer Gateway name" .Values.gateway | quote }}
+      namespace: networking-system
+      sectionName: {{ required "Set HTTPS listener" .Values.listener | quote }}
+  hostnames: [{{ .Values.hostname | quote }}]
   rules:
     - backendRefs: [{name: multica-frontend, port: 3000}]
+{{- else if eq .Values.mode "ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: multica
+  annotations: {{ required "Set approved LB annotations" .Values.annotations | toJson }}
+spec:
+  ingressClassName: {{ required "Set Ingress class" .Values.ingressClass | quote }}
+  tls:
+    - hosts: [{{ .Values.hostname | quote }}]
+      secretName: {{ required "Set application TLS Secret" .Values.tlsSecret | quote }}
+  rules:
+    - host: {{ .Values.hostname | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: multica-frontend, port: {number: 3000}}
+{{- else }}
+{{- fail "Choose gateway or ingress" }}
+{{- end }}
 {{- end }}

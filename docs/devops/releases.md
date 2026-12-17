@@ -11,12 +11,11 @@ even if all jobs are skipped. Cancelling the workflow stops the final job.
 
 | Check | Local command | Coverage |
 | --- | --- | --- |
-| Lint and render | `just lint` and `just check-mirrors` | YAML, Ansible syntax, example inventory, rendered seed and peer configuration, and P2P join policy |
-| Release digests | `just check-release` | Both architectures' binary, core and Cilium archive hashes against GitHub release metadata |
-| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Verify RKE2 and chart archives, assemble dashboards, test the extracted ZIP, compare image inventory and exercise route and backup validation. |
+| Lint | `just lint` | YAML syntax and style, Python compilation |
+| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Verify chart digests, assemble dashboards, test target rejection, routes, backups and image inventory from the extracted ZIP. |
 | Public inputs | `python3 .github/scripts/check-public.py` | Render both Compose modes and check bind mounts, packaging paths and documentation links. |
 
-Run these from a checkout with the [controller tools](../deployment/rke2.md).
+Run these from a checkout with the [controller tools](../deployment/platform.md).
 The packaging script also uses GNU coreutils, Python 3, curl and Mike Farah's
 `yq` v4. Add each new CI job directly to `success.needs` so the summary
 includes it. Keep the final check name stable.
@@ -25,26 +24,9 @@ includes it. Keep the final check name stable.
 
 Install the GitHub App on this repository with **Contents: read and write**
 and configure the Actions secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`.
-Digest checks request a read-only installation token. Fork and Dependabot
-PRs use the read-only workflow token instead. Locally, `just check-release`
-uses `GH_TOKEN` if supplied and otherwise queries GitHub anonymously.
-
-Only a manual dispatch on `main` can publish. It requests a separate
-write token after the field pack passes validation. Merges, pushes and
-tags never start a release.
-
-## Review a release update
-
-[Public testing only](renovate.md): Renovate tracks each architecture's version and SHA-256 as a pair in
-[version.yaml](../../infrastructure/rke2/version.yaml). Both pairs belong
-in one PR. Patch and RKE2 revision updates can open automatically; minor
-and major updates require dashboard approval. Do not automerge releases.
-
-Run `just lint` to check that both tags match, then `just check-release`
-to compare both hashes with the official GitHub release assets. Neither
-command connects to the VMs. Refresh any private mirror before deploying.
-New pins affect fresh installs only; bootstrap refuses an installed version
-mismatch rather than performing an upgrade.
+Only manual dispatch from `main` mints the release token, after package checks.
+PR jobs require no App credentials. Push, merge and tag events do not publish.
+Review [Renovate proposals](renovate.md) in public testing only.
 
 ## Chart and dashboard changes
 
