@@ -1,0 +1,23 @@
+---
+services:
+  coredns:
+    image: docker.io/coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
+    restart: unless-stopped
+    command: ["-conf", "/etc/coredns/Corefile"]
+    environment:
+      DNS_UPSTREAM: ${DNS_UPSTREAM:-172.19.162.1}
+    ports:
+      - 172.19.162.100:53:1053/udp
+      - 172.19.162.100:53:1053/tcp
+    volumes:
+      - ./dns:/etc/coredns:ro
+
+  chrony:
+    image: docker.io/cturra/ntp@sha256:7224d4e7c7833aabbcb7dd70c46c8a8dcccda365314c6db047b9b10403ace3bc
+    restart: unless-stopped
+    environment:
+      NTP_SERVERS: ${NTP_SERVERS:-172.19.162.1}
+    ports:
+      - 172.19.162.100:123:123/udp
+    volumes:
+      - /opt/apps/chrony/data:/var/lib/chrony

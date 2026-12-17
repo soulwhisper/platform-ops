@@ -1,6 +1,15 @@
 ---
 node-name: {{ inventory_hostname | to_json }}
 node-ip: {{ ansible_host | to_json }}
+{% if rke2_offline | default(false) or rke2_registry_host %}
+disable-default-registry-endpoint: true
+{% endif %}
+{% if rke2_is_server %}
+cluster-cidr: 10.10.0.0/16
+service-cidr: 10.110.0.0/16
+cluster-dns: 10.110.0.10
+cluster-domain: cluster.local
+agent-token-file: /etc/rancher/rke2/agent-secret
 tls-san:
   - {{ rke2_address | to_json }}
 cni: cilium
@@ -8,7 +17,8 @@ disable-kube-proxy: true
 embedded-registry: true
 ingress-controller: none
 write-kubeconfig-mode: "0600"
+{% endif %}
 {% if inventory_hostname != rke2_seed %}
 server: "https://{{ rke2_address }}:9345"
-token-file: /etc/rancher/rke2/server-token
+token-file: /etc/rancher/rke2/{{ 'server' if rke2_is_server else 'agent' }}-token
 {% endif %}

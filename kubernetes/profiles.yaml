@@ -1,18 +1,5 @@
 ---
-# Installation order. Keys are Helm release names, not chart aliases.
-cilium:
-  namespace: kube-system
-  values:
-    ipam: {mode: kubernetes}
-    kubeProxyReplacement: 'true'
-    k8sServiceHost: localhost
-    k8sServicePort: '7445'
-    cgroup: {autoMount: {enabled: false}, hostRoot: /sys/fs/cgroup}
-    securityContext:
-      capabilities:
-        ciliumAgent: [CHOWN, KILL, NET_ADMIN, NET_RAW, IPC_LOCK, SYS_ADMIN, SYS_RESOURCE, PERFMON, BPF, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-        cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
-metrics-server: {namespace: kube-system}
+# Release order is significant. Unmarked releases belong to core.
 reloader: {namespace: kube-system}
 descheduler:
   namespace: kube-system
@@ -31,26 +18,27 @@ trust-manager:
   values:
     app: {trust: {namespace: security-system}}
 metallb:
-  namespace: network-system
+  namespace: networking-system
   values:
     frrk8s: {enabled: false}
     speaker: {frr: {enabled: false}}
-gateway-api-crds: {namespace: network-system}
-kgateway-crds: {namespace: network-system}
-kgateway: {namespace: network-system}
+gateway-api-crds: {namespace: networking-system}
+kgateway-crds: {namespace: networking-system}
+kgateway: {namespace: networking-system}
 edge:
   chart: resources
-  namespace: network-system
+  namespace: networking-system
   site: true
 external-dns:
-  namespace: network-system
+  namespace: networking-system
   site: true
   values:
     policy: upsert-only
     sources: [gateway-httproute]
-snapshot-controller: {namespace: storage-system, optional: true}
+snapshot-controller: {namespace: storage-system}
 volsync: {namespace: storage-system}
 seaweedfs:
+  profiles: [storage]
   namespace: storage-system
   site: true
   values:
@@ -74,43 +62,49 @@ seaweedfs:
         createBuckets:
           - {name: standard, replication: '000'}
           - {name: important, replication: '001'}
-cloudnative-pg: {namespace: database-system}
-plugin-barman-cloud: {namespace: database-system, optional: true}
+cloudnative-pg: {namespace: database-system, profiles: [database]}
+plugin-barman-cloud: {namespace: database-system, profiles: [database], optional: true}
 postgres:
+  profiles: [database]
   namespace: database-system
   chart: resources
   optional: true
   site: true
 authentik:
+  profiles: [identity]
   namespace: security-system
   values:
     authentik:
       existingSecret: {secretName: authentik-config}
     postgresql: {enabled: false}
-prometheus-crds: {namespace: monitoring-system}
+prometheus-crds: {namespace: monitoring-system, profiles: [observability]}
 victoria-metrics-operator:
+  profiles: [observability]
   namespace: monitoring-system
   values:
     operator: {disable_prometheus_converter: false}
 node-exporter:
   namespace: monitoring-system
-  values:
-    prometheus: {monitor: {enabled: true}}
+  when:
+    observability: {prometheus: {monitor: {enabled: true}}}
 kube-state-metrics:
   namespace: monitoring-system
-  values:
-    prometheus: {monitor: {enabled: true}}
+  when:
+    observability: {prometheus: {monitor: {enabled: true}}}
 blackbox-exporter:
+  profiles: [observability]
   namespace: monitoring-system
   values:
     fullnameOverride: blackbox-exporter
     serviceMonitor: {selfMonitor: {enabled: true}}
 smartctl-exporter:
+  profiles: [observability]
   namespace: monitoring-system
   optional: true
   values:
     serviceMonitor: {enabled: true}
 webhook-relay:
+  profiles: [observability]
   namespace: monitoring-system
   values:
     fullnameOverride: webhook-relay
@@ -126,6 +120,7 @@ webhook-relay:
           title: '{{ .payload.status }}: {{ .payload.commonLabels.alertname }}'
           message: '{{ .payload.commonAnnotations.summary }}'
 victoria-metrics-k8s-stack:
+  profiles: [observability]
   namespace: monitoring-system
   values:
     fullnameOverride: core
@@ -139,13 +134,7 @@ victoria-metrics-k8s-stack:
     kubeControllerManager: {enabled: false}
     kubeEtcd: {enabled: false}
     vmagent:
-      spec: {externalLabels: {cluster: infra}}
-    vmauth:
-      enabled: true
-      spec:
-        unauthorizedUserAccessSpec: {disabled: true}
-        userSelector: {matchLabels: {access: gpu-ingest}}
-        userNamespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring-system}}
+      spec: {externalLabels: {cluster: rke2}}
     alertmanager:
       spec: {secrets: [relay-token]}
       config:
@@ -158,27 +147,41 @@ victoria-metrics-k8s-stack:
                 http_config:
                   authorization: {credentials_file: /etc/vm/secrets/relay-token/token}
 silence-operator:
+  profiles: [observability]
   namespace: monitoring-system
   values:
     alertmanagerAddress: http://vmalertmanager-core:9093
     networkPolicy: {enabled: false}
 victoria-logs-single:
+  profiles: [observability]
   namespace: monitoring-system
   values:
     server:
       fullnameOverride: victoria-logs
       retentionPeriod: 14d
-victoria-logs-collector:
+victoria-metrics-agent:
+  profiles: [external-telemetry]
   namespace: monitoring-system
+  writePath: /api/v1/write
   values:
-    collector: {extraFields: '{"cluster":"infra"}', includePodLabels: false}
-    remoteWrite: [{url: 'http://victoria-logs:9428'}]
-grafana-operator: {namespace: monitoring-system}
+    config:
+      global: {external_labels: {cluster: rke2}}
+victoria-logs-collector:
+  profiles: [observability, external-telemetry]
+  namespace: monitoring-system
+  writePath: /insert/native
+  values:
+    collector: {extraFields: '{"cluster":"rke2"}', includePodLabels: false}
+  when:
+    observability: {remoteWrite: [{url: 'http://victoria-logs:9428'}]}
+grafana-operator: {namespace: monitoring-system, profiles: [observability]}
 observability:
+  profiles: [observability]
   namespace: monitoring-system
   chart: resources
   site: true
 multica:
+  profiles: [collaboration]
   namespace: servitor-apps
   site: true
   values:
@@ -187,5 +190,6 @@ multica:
     backend:
       config: {allowSignup: false, doNotTrack: '1'}
 multica-route:
+  profiles: [collaboration]
   namespace: servitor-apps
   chart: resources

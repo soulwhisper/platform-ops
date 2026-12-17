@@ -16,6 +16,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata: {name: platform-db}
 spec:
+  imageName: {{ required "Specify the PostgreSQL image" .Values.imageName | quote }}
   instances: {{ required "Specify PostgreSQL instances" .Values.instances }}
   storage:
     size: {{ required "Specify database size" .Values.size }}

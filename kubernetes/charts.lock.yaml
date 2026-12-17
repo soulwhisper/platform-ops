@@ -11,10 +11,6 @@ cert-manager:
   chart: oci://quay.io/jetstack/charts/cert-manager
   version: "v1.21.3"
   sha256: 9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
-cilium:
-  chart: https://helm.cilium.io/cilium-1.20.5.tgz
-  version: "1.20.5"
-  sha256: 0c7592eb75179ecf46dd3ec22145916f0164c4401214ea15afb5b230b1d11a21
 cloudnative-pg:
   chart: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg
   version: "0.30.0"
@@ -51,10 +47,6 @@ metallb:
   chart: https://github.com/metallb/metallb/releases/download/metallb-chart-0.16.2/metallb-0.16.2.tgz
   version: "0.16.2"
   sha256: 96667a810bdf9b9d1e6d320af16a4e66c63ba56301bc21005e645cd7a1c298a4
-metrics-server:
-  chart: oci://ghcr.io/home-operations/charts-mirror/metrics-server
-  version: "3.14.0"
-  sha256: 61f52077322857170ed9266710bff1c1a41bab27e1ae219154ed8a145618c836
 multica:
   chart: oci://ghcr.io/multica-ai/charts/multica
   version: "0.16.0"

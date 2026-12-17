@@ -1,0 +1,50 @@
+---
+services:
+  step-ca:
+    image: docker.io/smallstep/step-ca:0.31.0@sha256:6ff9152b060fda4002b866be24f483d2ec306e73ddcf5be7a6b0dea0c4da296a
+    restart: unless-stopped
+    volumes:
+      - /opt/apps/step-ca/data:/home/step
+    healthcheck:
+      test: ["CMD", "step", "ca", "health", "--ca-url", "https://localhost:9000", "--root", "/home/step/certs/root_ca.crt"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [pki]
+
+  openbao:
+    image: docker.io/openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    restart: unless-stopped
+    user: "10001:10001"
+    command: ["server"]
+    environment:
+      SKIP_CHOWN: "true"
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ./openbao.hcl:/openbao/config/server.hcl:ro
+      - /opt/apps/openbao/data:/openbao/file
+      - /opt/apps/openbao/logs:/openbao/logs
+    networks: [vault]
+
+  seaweedfs:
+    image: docker.io/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    restart: unless-stopped
+    user: "10002:10002"
+    command:
+      - server
+      - -ip=seaweedfs
+      - -ip.bind=0.0.0.0
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - /opt/apps/seaweedfs/data:/data
+      - /opt/apps/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    networks: [s3]
+
+networks:
+  pki:
+    internal: true
+  vault:
+    internal: true
+  s3:
+    internal: true

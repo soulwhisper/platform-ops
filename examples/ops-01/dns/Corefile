@@ -1,0 +1,11 @@
+example.internal:1053 {
+    errors
+    file /etc/coredns/example.internal.db
+}
+
+.:1053 {
+    errors
+    cache 30
+    forward . {$DNS_UPSTREAM}
+    loop
+}

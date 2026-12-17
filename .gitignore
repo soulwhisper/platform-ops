@@ -4,17 +4,32 @@
 /infrastructure/rke2/inventory/
 /infrastructure/rke2/host_vars/
 /infrastructure/rke2/group_vars/*
-!/infrastructure/rke2/group_vars/rke2_servers.yaml
+!/infrastructure/rke2/group_vars/all.yaml
 
 # Local credentials, including copies exported from a server
 .env
 .env.*
+!.env.example
+/offline/
+/payload/
+*.zip
+*.tar.zst
+*.deb
+*.age
+*.sops.yaml
+**/private/
 .kube/
 .ssh/
 kubeconfig
 kubeconfig.*
 *.kubeconfig
 rke2.yaml
+talosconfig
+controlplane.yaml
+worker.yaml
+site-images.txt
+*.zip.sha256
+*.zip.sha256.sig
 server-token
 node-token
 .vault_pass*
@@ -31,16 +46,18 @@ id_ed25519
 # Publish only reviewed design guides.
 /docs/design/*
 !/docs/design/core.md
+!/docs/design/architecture.md
+!/docs/design/networking.md
+!/docs/design/stage-2.md
+!/docs/design/shared-services.md
+!/docs/design/artifacts.md
 /docs/architecture/
 /docs/adr/
 
-# Site overrides and Talos machine identities
+# Site overrides and generated dashboards
 /site/
-/platform/dashboards/boards/
-/platform/resources/boards.yaml
-talosconfig
-controlplane.yaml
-worker.yaml
+/kubernetes/dashboards/boards/
+/kubernetes/resources/boards.yaml
 *.local.yaml
 *.kubeconfig.*
 *.crt

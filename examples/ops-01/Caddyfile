@@ -1,0 +1,44 @@
+{
+	auto_https disable_redirects
+}
+
+(site_tls) {
+	tls {
+		issuer acme {
+			dir https://step-ca:9000/acme/acme/directory
+			trusted_roots /trust/root_ca.crt
+			disable_http_challenge
+		}
+	}
+}
+
+ca.example.internal {
+	import site_tls
+	root * /trust
+	file_server
+}
+
+git.example.internal {
+	import site_tls
+	reverse_proxy forgejo:3000
+}
+
+registry.example.internal {
+	import site_tls
+	reverse_proxy zot:8080
+}
+
+packages.example.internal {
+	import site_tls
+	reverse_proxy packages:80
+}
+
+s3.example.internal {
+	import site_tls
+	reverse_proxy seaweedfs:8333
+}
+
+vault.example.internal {
+	import site_tls
+	reverse_proxy openbao:8200
+}

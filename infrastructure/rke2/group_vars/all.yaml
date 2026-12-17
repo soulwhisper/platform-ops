@@ -1,0 +1,52 @@
+---
+rke2_version: "{{ rke2_releases.amd64.version }}"
+rke2_architectures:
+  x86_64: amd64
+  aarch64: arm64
+
+rke2_arch: "{{ rke2_architectures[ansible_facts.architecture] }}"
+rke2_archive_path: "/var/cache/rke2-{{ rke2_version }}-{{ rke2_arch }}.tar.gz"
+rke2_controller_cache: "{{ playbook_dir }}/../../.cache/rke2"
+rke2_cached_archive: "{{ rke2_controller_cache }}/{{ rke2_archive_path | basename }}"
+rke2_offline_dir: "{{ playbook_dir }}/../../offline"
+rke2_image_keys:
+  - rke2/{arch}/rke2-images-core.linux-{arch}.tar.zst
+  - rke2/{arch}/rke2-images-cilium.linux-{arch}.tar.zst
+rke2_ubuntu_packages:
+  - apparmor
+  - ca-certificates
+  - gzip
+  - iproute2
+  - iptables
+  - kmod
+  - procps
+  - tar
+  - util-linux
+
+rke2_default_mirrors:
+  docker.io: {}
+  registry.k8s.io: {}
+  quay.io: {}
+  ghcr.io: {}
+
+rke2_registry_host: "{{ rke2_registry | default('registry.example.internal' if rke2_offline | default(false) else '') }}"
+rke2_internal_host: "{{ rke2_internal_registry | default('git.example.internal' if rke2_offline | default(false) else '') }}"
+rke2_registry_hosts: "{{ [rke2_registry_host, rke2_internal_host] | reject('equalto', '') | list }}"
+rke2_upstreams:
+  - docker.io
+  - ghcr.io
+  - registry.k8s.io
+  - quay.io
+  - mirror.gcr.io
+  - cr.kgateway.dev
+  - gsoci.azurecr.io
+  - registry.suse.com
+rke2_registry_ca_path: /etc/rancher/rke2/registry-ca.crt
+
+rke2_is_server: "{{ inventory_hostname in groups['rke2_servers'] }}"
+rke2_service: "{{ 'rke2-server' if rke2_is_server else 'rke2-agent' }}"
+
+rke2_manifests: /var/lib/rancher/rke2/server/manifests
+rke2_seed: "{{ groups['rke2_servers'] | first }}"
+rke2_address: "{{ rke2_endpoint | default(hostvars[rke2_seed].ansible_host) }}"
+rke2_kubectl: /var/lib/rancher/rke2/bin/kubectl --kubeconfig=/etc/rancher/rke2/rke2.yaml

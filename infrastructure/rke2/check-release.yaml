@@ -26,3 +26,14 @@
             release.json.assets | selectattr('name', 'equalto', 'rke2.linux-' ~ item ~ '.tar.gz')
             | map(attribute='digest') | list == ['sha256:' ~ rke2_releases[item].sha256]
       loop: "{{ rke2_architectures.values() | list }}"
+
+    - name: Verify the corresponding offline core and Cilium archives
+      vars:
+        pins: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/offline/assets.json') | from_json }}"
+        filename: "{{ item.0 | basename | replace('{arch}', item.1) }}"
+      ansible.builtin.assert:
+        that:
+          - >-
+            release.json.assets | selectattr('name', 'equalto', filename)
+            | map(attribute='digest') | list == ['sha256:' ~ pins[item.0][item.1]]
+      loop: "{{ rke2_image_keys | product(rke2_architectures.values() | list) | list }}"

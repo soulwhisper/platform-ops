@@ -1,0 +1,26 @@
+---
+mirrors:
+{% if rke2_registry_host %}
+  # Unknown sources can only use the embedded mirror, never a public default.
+  "*": {}
+{% for upstream in (rke2_upstreams + rke2_extra_upstreams | default([])) | unique %}
+  {{ upstream | to_json }}:
+    endpoint: ["https://{{ rke2_registry_host }}"]
+    rewrite:
+      "^(.+)$": "{{ upstream }}/$1"
+{% endfor %}
+{% for host in rke2_registry_hosts %}
+  {{ host | to_json }}:
+    endpoint: ["https://{{ host }}"]
+{% endfor %}
+{% if rke2_registry_ca is defined %}
+configs:
+{% for host in rke2_registry_hosts %}
+  {{ host | to_json }}:
+    tls:
+      ca_file: {{ rke2_registry_ca_path }}
+{% endfor %}
+{% endif %}
+{% else %}
+{{ rke2_default_mirrors | to_nice_yaml | indent(2, true) }}
+{% endif %}

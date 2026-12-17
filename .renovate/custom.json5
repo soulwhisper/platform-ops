@@ -3,6 +3,25 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Propose OCI chart versions for testing; reviewers must refresh archive hashes",
+      "managerFilePatterns": ["/^kubernetes/charts\\.lock\\.yaml$/"],
+      "matchStrings": [
+        "chart: oci://(?<depName>[^\\s]+)\\s+version: \"(?<currentValue>[^\"\\s]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver-coerced"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^justfile$/"],
+      "matchStrings": [
+        "(?<depName>ansible-core|pyyaml)==(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "(?<depName>yamllint)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
       "description": "Track each RKE2 tarball and its release attachment checksum",
       "managerFilePatterns": ["/^infrastructure/rke2/version\\.yaml$/"],
       "matchStrings": [

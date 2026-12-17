@@ -5,13 +5,15 @@
   any_errors_fatal: true
   tags: inventory
   tasks:
-    - name: Require exactly three distinct RKE2 servers and no partial runs
+    - name: Require three servers, disjoint optional workers and no partial runs
+      vars:
+        nodes: "{{ groups.get('rke2_servers', []) + groups.get('rke2_agents', []) }}"
       ansible.builtin.assert:
         that:
-          - groups['rke2_servers'] | default([]) | length == 3
-          - ansible_play_hosts_all | sort == groups['rke2_servers'] | sort
-          - groups['rke2_servers'] | map('extract', hostvars, 'ansible_host') | unique | length == 3
-        fail_msg: Supply all three servers with distinct ansible_host addresses in rke2_servers.
+          - groups.get('rke2_servers', []) | length == 3
+          - ansible_play_hosts_all | sort == nodes | sort
+          - nodes | map('extract', hostvars, 'ansible_host') | unique | length == nodes | length
+        fail_msg: Supply all three rke2_servers and any rke2_agents once each with distinct ansible_host addresses.
       run_once: true
 
     - name: Load release pins for subsequent plays
@@ -30,12 +32,35 @@
       ansible.builtin.assert:
         that:
           - inventory_hostname is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
-          - ansible_host is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+          - ansible_host is match('^((0|[1-9][0-9]{0,2})\.){3}(0|[1-9][0-9]{0,2})$')
+          - not ansible_host is match('^10\.(10|110)\.')
           - ansible_host.split('.') | map('int') | max <= 255
           - rke2_address is match('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')
+          - not rke2_address is match('^10\.(10|110)\.')
+          - rke2_address == hostvars[rke2_seed].ansible_host or rke2_address not in (groups.all | map('extract', hostvars, 'ansible_host'))
           - rke2_endpoint | default('') == hostvars[rke2_seed].rke2_endpoint | default('')
           - rke2_prepare_os | default(true) is boolean
         fail_msg: Use DNS label node names, static IPv4 addresses and one bare registration hostname or IP.
+
+    - name: Check offline mode and internal registry authorities
+      vars:
+        authority: '^[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$'
+      ansible.builtin.assert:
+        that:
+          - rke2_offline | default(false) is boolean
+          - rke2_offline | default(false) == hostvars[rke2_seed].rke2_offline | default(false)
+          - not (rke2_offline | default(false)) or rke2_package_mirror is not defined
+          - rke2_registry_host == hostvars[rke2_seed].rke2_registry_host
+          - rke2_internal_host == hostvars[rke2_seed].rke2_internal_host
+          - rke2_registry_host is match(authority) or (rke2_registry is not defined and not (rke2_offline | default(false)))
+          - rke2_internal_host is match(authority) if rke2_internal_registry is defined or rke2_offline | default(false) else rke2_internal_host == ''
+          - not rke2_internal_host or (rke2_registry_host | length > 0 and rke2_internal_host != rke2_registry_host)
+          - rke2_registry_host not in rke2_upstreams and rke2_internal_host not in rke2_upstreams
+          - rke2_registry_ca is not defined or (rke2_registry_host | length > 0 and rke2_registry_ca is match('^/'))
+          - rke2_extra_upstreams | default([]) | type_debug == 'list'
+          - rke2_extra_upstreams | default([]) | reject('match', authority) | list | length == 0
+          - rke2_internal_host not in rke2_extra_upstreams | default([]) and rke2_registry_host not in rke2_extra_upstreams | default([])
+        fail_msg: Use shared bare registry hosts, an absolute controller CA path and the controller binary cache in offline mode.
 
     - name: Require a shared HTTP(S) mirror without credentials or a trailing slash
       ansible.builtin.assert:
@@ -44,23 +69,39 @@
           - rke2_package_mirror is not defined or rke2_package_mirror is match('^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/[a-zA-Z0-9._~-]+)*$')
         fail_msg: Set rke2_package_mirror to a bare HTTP(S) base URL for the group or omit it for controller distribution.
 
-    - name: Validate rendered node identity and seed versus peer registration
+    - name: Validate node identity, registration and server-only options
       vars:
-        server_config: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') | from_yaml }}"
+        config: "{{ lookup('ansible.builtin.template', 'config.yaml.j2') | from_yaml }}"
+        server_options:
+          - tls-san
+          - cluster-cidr
+          - service-cidr
+          - cluster-dns
+          - cluster-domain
+          - cni
+          - disable-kube-proxy
+          - embedded-registry
+          - ingress-controller
+          - write-kubeconfig-mode
+          - agent-token-file
       ansible.builtin.assert:
         that:
-          - server_config.cni == 'cilium'
-          - server_config['disable-kube-proxy'] is true
-          - server_config['embedded-registry'] is true
-          - server_config['node-name'] == inventory_hostname
-          - server_config['node-ip'] == ansible_host
-          - rke2_address in server_config['tls-san']
-          - "'token' not in server_config"
+          - config['node-name'] == inventory_hostname
+          - config['node-ip'] == ansible_host
+          - "'token' not in config"
+          - config['disable-default-registry-endpoint'] | default(false) == (rke2_registry_host | length > 0)
           - >-
-            ('server' not in server_config and 'token-file' not in server_config)
+            ('server' not in config and 'token-file' not in config)
             if inventory_hostname == rke2_seed else
-            (server_config.server == 'https://' ~ rke2_address ~ ':9345' and
-             server_config['token-file'] == '/etc/rancher/rke2/server-token')
+            (config.server == 'https://' ~ rke2_address ~ ':9345' and
+             config['token-file'] == '/etc/rancher/rke2/' ~ ('server' if rke2_is_server else 'agent') ~ '-token')
+          - >-
+            (config.cni == 'cilium' and config['disable-kube-proxy'] is true and
+             config['embedded-registry'] is true and config['ingress-controller'] == 'none' and
+             config['cluster-cidr'] == '10.10.0.0/16' and config['service-cidr'] == '10.110.0.0/16' and
+             config['cluster-dns'] == '10.110.0.10' and config['cluster-domain'] == 'cluster.local' and
+             config['agent-token-file'] == '/etc/rancher/rke2/agent-secret' and rke2_address in config['tls-san'])
+            if rke2_is_server else (config.keys() | intersect(server_options) | length == 0)
 
     - name: Require Cilium to bootstrap against the local API before Service routing exists
       run_once: true

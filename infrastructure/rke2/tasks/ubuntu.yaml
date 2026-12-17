@@ -1,19 +1,41 @@
 ---
 - name: Install host prerequisites
   ansible.builtin.apt:
-    name:
-      - apparmor
-      - ca-certificates
-      - gzip
-      - iproute2
-      - iptables
-      - kmod
-      - procps
-      - tar
-      - util-linux
+    name: "{{ rke2_ubuntu_packages }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
+  when: not (rke2_offline | default(false))
+
+- name: Install Ubuntu prerequisites from local files only
+  when: rke2_offline | default(false)
+  vars:
+    deb_dir: /var/cache/rke2-debs
+  block:
+    - name: Prepare the local package directory
+      ansible.builtin.file:
+        path: "{{ deb_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy the selected dependency closure
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ deb_dir }}/"
+        mode: '0644'
+      loop: "{{ rke2_debs }}"
+
+    - name: Resolve the required packages together without APT sources or downloads
+      vars:
+        apt: [apt-get, -o, Dir::Etc::sourcelist=/dev/null, -o, Dir::Etc::sourceparts=-, --no-download, --no-remove, --no-install-recommends, -y, install]
+        paths: "{{ rke2_debs | map('basename') | map('regex_replace', '^', deb_dir ~ '/') | list }}"
+      ansible.builtin.command:
+        argv: "{{ apt + rke2_ubuntu_packages + paths }}"
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: rke2_dpkg
+      changed_when: "'0 upgraded, 0 newly installed' not in rke2_dpkg.stdout"
 
 - name: Disable active swap before changing the boot configuration
   ansible.builtin.command: swapoff --all
