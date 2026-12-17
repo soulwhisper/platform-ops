@@ -1,28 +1,26 @@
-# Deploy a disconnected RKE2 release
+# Deploy disconnected applications to SKS
 
-Use the [signed internal bundle](../devops/bundle.md), not a source ZIP or
-the public chart cache. Start with clean Ubuntu Server 22.04 nodes matching
-the tested APT baseline and architecture. The controller is the same
-architecture and needs the normal Ubuntu userland (Bash, tar, gzip,
-coreutils, util-linux, CA trust, OpenSSH client and system Python 3.10+
-for ZIP extraction). Neither Git, Docker, mise, uv nor PyPI is needed for
-the cluster installer. Do not run the installer as root.
+Use the [signed internal ZIP](../devops/bundle.md) from private Forgejo.
+Target **only the existing user-facing SKS workload cluster**. Obtain a
+scoped kubeconfig, site-approved registry, pull routing, CA trust, DNS and
+required application dependencies from the site owner. No node access or
+cluster installation is involved. Do not access Sunmao infrastructure or
+request its credentials. Only an authorized HTTPS model API may be consumed;
+installation does not require a live inference request. Leave cold fallback
+features inactive.
 
-Prepare [ops-01](ops-01.md) or equivalent services first. In the example,
-`172.19.162.11` hosts the internal release, Zot and Forgejo registries;
-`.100` provides DNS and NTP. Provision the `.20` API and supervisor VIP
-separately for `.21`–`.23`. Install the independently verified site CA on
-the controller, provide any required private services and credentials, and
-verify SSH host keys and sudo per [host preparation](hosts.md). Block
-public egress for controller, nodes and registry; use Zot **offline** mode.
+Use an unprivileged Linux controller with the ZIP's CPU architecture, glibc,
+Bash, tar, gzip, coreutils, grep, cmp, flock, OpenSSH client, CA trust and
+system Python 3.10+ at `/usr/bin/python3`. Confirm the workload architectures
+separately with the SKS owner. Block public egress, including registry cache
+misses. Keep all working directories private.
 
 ## Authenticate before extracting
 
-Use a private, writable controller directory under `/opt/apps/deployment/`.
-Put the ZIP and two sidecars there. Provision `/etc/platform-ops/allowed_signers`
-over an independent trusted channel before the transfer. Confirm the
-approved version with the change owner to avoid accepting a signed but
-obsolete release. Run the following in one Bash session:
+In a fresh deployment directory place the named ZIP and two sidecars. Obtain
+`/etc/platform-ops/allowed_signers` independently and check the version and
+expected package hash against the approved change record to prevent rollback
+or substitution with another signed site's package. In one Bash session:
 
 ```bash
 set -euo pipefail
@@ -31,110 +29,103 @@ cd /opt/apps/deployment
 read -rp 'Approved release tag: ' tag
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 name=platform-ops-$tag
-zip=$name-linux-$(dpkg --print-architecture).zip
+case $(uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
+zip=$name-linux-$arch.zip
 ssh-keygen -Y verify -f /etc/platform-ops/allowed_signers -I platform-release \
   -n platform-ops -s "$zip.sha256.sig" < "$zip.sha256"
 sha256sum -- "$zip" | cmp - "$zip.sha256"
-test ! -e "$name"
-python3 -m zipfile -e "$zip" .
+read -rp 'Approved site ZIP SHA-256: ' approved
+[[ $approved =~ ^[0-9a-f]{64}$ && $(cut -d' ' -f1 "$zip.sha256") == "$approved" ]]
+[[ ! -e $name && ! -L $name ]]
+python3 -I -m zipfile -e "$zip" .
 cd "$name"
-python3 scripts/offline/bundle.py verify "../$zip"
+python3 -I scripts/offline/bundle.py verify "../$zip"
 sha256sum --check --quiet checksums.sha256
 run() { bash scripts/offline/run.sh "$@"; }
 run just --list
-run ansible-playbook --version
+run jq '{public_sha256, controller_arch, workload_arches}' offline/manifest.json
 ```
 
-Stop on any error. Never overlay an existing installation. `run` prepares
-`.cache/controller/` on first use, verifies tools and wheels, installs
-only bundled wheels, sets `PLATFORM_OFFLINE=1` and uses bundled tools from
-the release root. Keep that directory in place. Use `run` for each command;
-`just charts`, lint and upstream release checks belong on connected hosts.
+Stop on any failure. Never overlay or move a prepared release. `run` verifies
+controller inputs on first use, prepares `.cache/controller/` with bundled
+Python and the offline wheel, and sets `PLATFORM_OFFLINE=1`. Use it for each
+command. Do not run `just charts` or connected CI tasks in the field.
 
-## Import workloads before bootstrap
+## Check the site and image inventory
 
-The import requires HTTPS and write access. Use a protected temporary login
-outside the release. The example password belongs to the `publisher`
-account created on ops-01. Obtain equivalent access from the site custodian
-when running elsewhere. If the image lock includes Forgejo images, log in
-to `git.example.internal` with a scoped package token as well.
+Use the approved private [application site](platform.md) outside the release.
+Keep `site.yaml`, its scoped `kubeconfig` and any credentials protected.
+Match `workloadArchitectures` to both the SKS scheduling scope and the signed
+lock, even if the controller uses another architecture. Compare the expected
+API endpoint and context independently before contacting the cluster.
+
+```bash
+read -rp 'Absolute approved site directory: ' site
+run kubectl --kubeconfig "$site/kubeconfig" config view --minify \
+  -o jsonpath='{.current-context}{" "}{.clusters[0].cluster.server}{"\n"}'
+run just render --site "$site" > "$site/rendered.yaml"
+run just images "$site" > "$site/images.txt"
+run check-images < "$site/images.txt"
+```
+
+Review the rendered resources and image destinations. An empty list fails
+`check-images`; for a resources-only change confirm the render contains no
+workloads. Check operator-created and injected images separately. Missing
+artifacts require a new approved package, not temporary Internet access.
+
+## Import to a site-owned registry
+
+Obtain explicit publishing approval for the target repositories and compare
+existing tags with `offline/manifest.json` before writing. Use immutable tags;
+stop on conflicts. Do not publish to vendor-managed registries. The example
+uses a temporary login and one HTTPS destination under site control:
 
 ```bash
 (
   HOME=$(mktemp -d)
   export HOME
   trap 'rm -rf -- "$HOME"' EXIT
-  sudo cat /opt/apps/zot/publisher-password | \
-    run regctl registry login registry.example.internal -u publisher --pass-stdin
-  if run jq -e '.images | keys | any(startswith("git.example.internal/"))' offline/manifest.json >/dev/null; then
-    run regctl registry login git.example.internal
-  fi
-  run import registry.example.internal --internal git.example.internal
+  run regctl registry login registry.example.internal
+  run import registry.example.internal
 )
 ```
 
-The importer pushes the complete local OCI graph, verifies destination
-digests, and retains tags. Digest-only references get a retention tag.
-`docker.io/library/redis` maps to `registry.example.internal/docker.io/library/redis`;
-`git.example.internal` images go directly to Forgejo. Preserve the original
-image references in charts and configure node pull access separately for
-private packages. For additional upstream hosts, set `rke2_extra_upstreams`
-in inventory so the same prefix rewrite applies. Do not enable public
-fallback or rely on a pull-through cache miss. Re-run import after correcting
-an interrupted transfer; check tags against the approved lock first.
+Upstream `docker.io/library/redis` maps to
+`registry.example.internal/docker.io/library/redis`. Images already naming
+the destination are published directly. To publish images naming a second
+site-owned host directly, log in there too and add `--internal git.example.internal`
+to `run import`. Hosts with explicit ports must be direct destinations, not
+repository prefixes. The importer copies complete OCI graphs, checks registry
+digests, preserves tags and assigns retention tags for digest-only references.
+After an interruption, reconcile tags and rerun the same approved import.
 
-## Prepare private inputs and install
+Import does **not** rewrite manifests. Confirm SKS resolves original image
+names through the approved site mirror with the same prefix convention, or
+use reviewed direct internal references in the site render and collection.
+Verify pull credentials and CA trust separately. If neither route works, stop
+and coordinate with the SKS owner. Never change node configuration here.
 
-Start with a fresh private site directory. Copy only the examples and the
-verified **public** CA certificate. Keep private keys, service tokens and
-registry authentication outside the release. Edit the inventory for the
-actual [topology](inventory.md). The important setting is
-`all.vars.rke2_offline: true`; leave `rke2_package_mirror` unset.
+## Preflight and install
 
-```bash
-site=/opt/apps/deployment/site
-mkdir -m 700 "$site"
-cp kubernetes/site.example.yaml "$site/site.yaml"
-cp /usr/local/share/ca-certificates/ops-01.crt "$site/registry-ca.crt"
-run yq '.all.vars.rke2_offline = true |
-        .all.vars.rke2_registry_ca = "/opt/apps/deployment/site/registry-ca.crt"' \
-  infrastructure/rke2/inventory.example.yaml > "$site/inventory.yaml"
-export ANSIBLE_INVENTORY="$site/inventory.yaml"
-```
-
-Customize `site.yaml` and select only approved [application profiles](platform.md).
-Use `useExampleLab: true` only in the example lab. Check rendered images
-against `offline/manifest.json`, including operator-created images and any
-site-built Grafana image. Missing artifacts require a new approved bundle,
-not temporary Internet access. Ansible transfers the verified RKE2 binary,
-`offline/rke2/ARCH/*.tar.zst` (core and Cilium) and `offline/debs/ARCH/*.deb`
-directly; no online package repository is required.
+Prepare approved namespaces, application Secrets and dependencies. Confirm
+the private site selects only approved profiles. Run preflight and review its
+result before applying; use the same site and release throughout.
 
 ```bash
-run just images "$site" | run check-images
-run just preflight
-run just bootstrap
-run just verify
-run just kubeconfig
-install -m 600 infrastructure/rke2/kubeconfig "$site/kubeconfig"
-run just render "$site" > "$site/rendered.yaml"
-```
-
-Review rendered namespaces and resources, prepare required Kubernetes
-Secrets and site dependencies, then install:
-
-```bash
+run just preflight "$site"
 run just install "$site"
-run kubectl --kubeconfig "$site/kubeconfig" get nodes -o wide
-run kubectl --kubeconfig "$site/kubeconfig" get pods -A
-run kubectl --kubeconfig "$site/kubeconfig" get events -A --field-selector type=Warning
 ```
 
-Accept only after a rehearsal from empty caches with public egress denied:
-all intended nodes Ready, Cilium healthy, expected workloads ready, no
-unresolved image pulls, DNS and application endpoints reachable, and no
-public fetches in firewall or registry records. Exercise a fresh worker or
-replacement node and a workload restart. Protect both admin kubeconfig
-copies. On failure stop before the next phase, preserve diagnostics, and
-use the approved recovery plan and matched backups; switching ZIPs does
-not undo etcd, package, CRD or data migrations.
+Check each affected namespace with the scoped account:
+
+```bash
+read -rp 'Application namespace: ' namespace
+run kubectl --kubeconfig "$site/kubeconfig" -n "$namespace" get pods -o wide
+run kubectl --kubeconfig "$site/kubeconfig" -n "$namespace" get events --field-selector type=Warning
+```
+
+Accept only after a rehearsal with empty caches and public egress denied:
+expected workloads ready on the approved architectures, correct image digests,
+no unresolved pulls, application endpoints reachable and no public fetches.
+On failure stop, preserve diagnostics and use the approved application recovery
+plan and matched backups. Switching ZIPs does not undo CRD or data migrations.

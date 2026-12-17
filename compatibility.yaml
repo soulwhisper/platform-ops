@@ -1,0 +1,21 @@
+---
+# Product references for site qualification, not a certification or version probe.
+deploymentTarget: customer-sks
+reference:
+  cloudTower: '4.10'
+  sks: '1.6.0'
+  everoute: '3.6'
+  lbAdapter: '3.0.0'
+  sunmaoAI: '1.3'
+# Provisioned by the customer team before handing over application access.
+identityNamespace: networking-system
+# Only the customer workload Kubernetes API is a deployment interface.
+interfaces:
+  routing: [gateway, ingress]
+  storage: [storage.k8s.io/v1, snapshot.storage.k8s.io/v1]
+  inference: [GET /models, POST /chat/completions]
+standby:
+  network: [Calico, MetalLB, Contour]
+  storage: [ZBS CSI]
+  distribution: [SmartX Registry]
+  compute: [vendor-managed Kubernetes compute, standalone AI appliance]

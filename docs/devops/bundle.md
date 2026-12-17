@@ -1,21 +1,25 @@
-# Build the internal cluster ZIP
+# Build the internal SKS application ZIP
 
-The [public release](releases.md) is the input, **not** a disconnected
-installer. Promote one authenticated public ZIP to one signed, site-reviewed
-ZIP64 for a specific Ubuntu Server 22.04 baseline and CPU architecture.
-The target already has [ops-01](../deployment/ops-01.md) or equivalent
-services. Their first boot, OS installation media, licensed accelerator
-software and model weights have separate supply chains.
+Promote one [public GitHub release](releases.md) manually to a signed ZIP64
+for private Forgejo. It contains application inputs, locked chart archives,
+controller tools and workload images for an **existing customer SKS cluster**.
+The site provides the cluster, registry, pull routing, trust and credentials.
+Do not package the Sunmao service, its infrastructure, model weights or API
+credentials. Only the authorized HTTPS model API is in scope at runtime.
+Optional SmartX features remain cold unless separately approved.
 
-## Choose and authenticate inputs
+## Authenticate the public input
 
-Use a fresh connected Jammy VM matching the nodes' package state and
-architecture (`amd64` or `arm64`), with Python 3.10+, APT, CA trust, SSH
-client and sufficient storage for the payload, ZIP and a test extraction.
-Use the **matching reviewed release checkout** for the commands below. Do
-not work inside a live controller tree. Run as a regular user. Keep SSH
-keys, registry authentication, private site files and signing material
-outside both the checkout and staging area.
+Use the matching reviewed release checkout on a connected Linux staging
+host with the **controller's** CPU architecture, Python 3.10+, CA trust,
+GNU coreutils, OpenSSH signing tools and the [connected application
+tools](../deployment/platform.md). Work unprivileged, outside live controller
+and site trees. Keep registry credentials and signing keys outside staging.
+Allow space for a complete OCI layout, ZIP and test extraction.
+
+Download the named ZIP and checksum, not a source export. Check the release
+commit, tag and SHA-256 against the independently approved release record.
+A checksum obtained alongside the ZIP is not proof of authenticity.
 
 ```bash
 set -euo pipefail
@@ -23,83 +27,67 @@ umask 077
 read -rp 'Approved public release tag: ' tag
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 name=platform-ops-$tag
-arch=$(dpkg --print-architecture)
+case $(uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
 public=$name.zip
 bundle=scripts/offline/bundle.py
-sha256sum --check "$public.sha256"
+sha256sum -- "$public" | cmp - "$public.sha256"
+read -rp 'Independently approved SHA-256: ' approved
+[[ $approved =~ ^[0-9a-f]{64}$ ]]
+printf '%s  %s\n' "$approved" "$public" | sha256sum --check -
 python3 "$bundle" verify-public "$public"
 ```
 
-Compare the public ZIP's hash with the approved release record, independently
-of the download channel. ZIP checksums alone cannot establish provenance.
-The verifier checks the versioned root and published file list, the RKE2
-binary and chart hashes, dashboard sources and release inputs. Use an
-approved signed Jammy APT snapshot matching the target baseline; refresh
-its indexes with `sudo apt-get update` **on the staging twin only**.
+The verifier checks the versioned root, matching public file list, tool and
+compatibility inputs, chart archive digests and dashboard checksums.
 
-## Resolve the payload once
+## Collect the reviewed site payload
+
+Start in a private directory outside the checkout. Render the approved site
+with the same release. Inventory operator-created workloads, hooks, injected
+sidecars and site builds on a representative test cluster. Add references
+missing from the render, one per line. Never append credentials or site YAML.
+Authenticate to source registries outside the payload. Publish site-built
+images at reviewed versions accessible from staging before collecting.
 
 ```bash
-# Use a private filesystem outside the checkout with space for all layers.
 work=$(mktemp -d -p "$HOME" platform-staging.XXXXXXXX)
 output=$work/$name-linux-$arch.zip
 payload=$work/payload
-python3 "$bundle" collect "$public" "$payload"
-```
-
-Do not stage under the release checkout. If your home directory is not suitable,
-replace `$HOME` with an absolute, protected staging directory on another disk.
-The final ZIP, checksum and site image list also stay in `$work`.
-
-`collect` requires a **new** payload directory. It writes only `offline/`
-inside it. Run again in another directory after changing inputs. Review:
-
-- [assets.json](../../scripts/offline/assets.json) pins SHA-256 for both
-  architectures' RKE2 core and Cilium image archives, CLI downloads,
-  relocatable CPython 3.14 and all binary wheels including
-  `ansible-core==2.22.1` and `pyyaml==6.0.3`. Update hashes from verified
-  upstream releases alongside `.mise.toml`, RKE2 and Python changes. Verify
-  both architectures. PyPI supplies file locations, not the trusted hashes.
-- `offline/debs/$arch/` holds the requested host packages plus dependencies
-  APT needs on that twin. Collection uses download-only with reinstall;
-  installed dependencies already in the baseline are not a portable OS
-  repository. Use the same image and patch level on every target. Test the
-  exact set on an isolated clean clone before signing.
-- `offline/manifest.json` binds the public ZIP hash, architecture, exact
-  `.deb` names and hashes, and resolved workload image digests. Review tag
-  resolutions against approved artifacts. Keep the reviewed payload for
-  rebuilds; resolving tags or changing the APT snapshot is a new review.
-- `offline/images/` is a shared OCI image layout. The collector copies
-  entire indexes, including other platforms, so a chart's digest continues
-  to work. Expect large archives. Build checks the complete descriptor
-  graph, blob hashes and target Linux architecture. Missing access, images
-  or platform support must be resolved before promotion.
-
-The public `images.txt` covers rendered examples. It cannot discover every
-operator-created workload, hook, vendor plugin, sidecar, site override or
-custom build. Inventory these on a representative connected test cluster.
-For a site, **replace the collect command above** with the following, using
-[the deployment tools](../deployment/platform.md) on the connected side:
-
-```bash
 read -rp 'Absolute directory containing reviewed site.yaml: ' site
 just charts
 just images "$site" > "$work/site-images.txt"
-# Add reviewed runtime-only references, one per line, before collection.
-python3 "$bundle" collect "$public" "$payload" --extra-images "$work/site-images.txt"
+# Review and supplement site-images.txt before continuing.
 ```
 
-Only pass image references, never configuration or credentials. Use
-versioned tags or `@sha256:` references, not `latest`. For local observability,
-first build and publish the site's `values.observability.grafanaImage` from
-`kubernetes/dashboards` to a registry reachable from staging. The private
-image is excluded from the public list; the site render adds it. Authenticate
-to source registries outside the payload. Plan access to the same internal
-registry name on both sides, or prepublish internal builds separately at
-the approved site digest. Check image licenses and scan the actual layers;
-file allowlists cannot detect secrets baked into an application image.
+Select the site's actual `workloadArchitectures` independently of the
+controller. For a single workload architecture pass just one flag; for mixed
+Linux pools pass both as below. Every included image must support every
+selected architecture. Do not drop an architecture to work around missing
+platforms. Correct the images or scheduling scope and repeat the review.
 
-## Assemble, verify and sign
+```bash
+python3 "$bundle" collect "$public" "$payload" \
+  --workload-arch amd64 --workload-arch arm64 \
+  --extra-images "$work/site-images.txt"
+```
+
+`collect` requires a new payload directory and combines `images.txt` from
+the public ZIP with the extra references. Packaging an image does not enable
+its profile. Use versioned tags or `@sha256:` pins. Inspect:
+
+- [assets.json](../../scripts/offline/assets.json) pins downloads for both
+  controller architectures: Helm, Helmfile, just, kubectl, regctl, jq, yq,
+  relocatable Python and PyYAML. Review hashes against upstream artifacts
+  alongside tool version changes. PyPI only supplies wheel locations.
+- `offline/manifest.json` binds `public_sha256`, `controller_arch`,
+  `workload_arches` and the `images` reference-to-digest map. Review every tag
+  resolution. Keep the approved payload; resolving tags again is a new review.
+- `offline/images/` contains entire OCI indexes, including other platforms,
+  to preserve upstream digests. Build checks the descriptor graph, blob hashes
+  and required Linux architectures. Scan actual layers for secrets and review
+  redistribution rights; path checks cannot inspect image contents.
+
+## Assemble, rehearse and sign
 
 ```bash
 python3 "$bundle" build "$public" "$payload" "$output"
@@ -107,27 +95,25 @@ python3 "$bundle" verify "$output"
 (cd "$work" && sha256sum --check "$(basename "$output").sha256")
 ```
 
-`just bundle` and `just verify-bundle` accept the same arguments after the
-subcommand. The root stays `platform-ops-vX.Y.Z/`. The builder streams
-members without recompressing archives, rejects unlisted files, symlinks,
-unsafe paths, exposed private keys and missing artifacts, and adds
-`checksums.sha256` for every other member. Do not add a site directory,
-registry login, kubeconfig, token or arbitrary vendor archive. The external
-checksum covers the entire ZIP including the internal checksum list.
+`just bundle` and `just verify-bundle` take the same arguments after the
+subcommand. The builder streams members under `platform-ops-vX.Y.Z/`, rejects
+unsafe paths, symlinks, unlisted files and missing inputs, and records every
+other member in `checksums.sha256`. The external checksum covers the whole
+ZIP. Keep private site files, login material and kubeconfigs separate.
 
-After a clean [disconnected rehearsal](../deployment/air-gapped.md), sign
-the checksum on the trusted signing host. Independently provision the field
-team's SSH allowed-signers file with the approved **public key**, scoped
-to the principal `platform-release` and namespace `platform-ops`. For
-example, on the signing host:
+Rehearse the [disconnected deployment](../deployment/air-gapped.md) against
+the exact artifact using an isolated test trust policy. On the trusted signing
+host independently compare the ZIP digest with the accepted rehearsal record,
+then sign the verified checksum. Provision the public key independently to
+field teams, scoped to `platform-release` and namespace `platform-ops`.
 
 ```bash
+(cd "$(dirname "$output")" && sha256sum -- "$(basename "$output")") | cmp - "$output.sha256"
 read -rp 'Release signing key path: ' signing_key
 ssh-keygen -Y sign -f "$signing_key" -n platform-ops "$output.sha256"
 ```
 
-Promote the immutable ZIP, `.zip.sha256` and `.zip.sha256.sig` together to
-Forgejo Releases or controlled media. Check attachment limits, storage,
-proxy timeouts and download integrity. Do not accept a replacement trust
-key from the same channel. Retain the previous approved package, test
-record and backups; do not automatically promote changes from a Git mirror.
+Manually publish the immutable ZIP, `.zip.sha256` and `.zip.sha256.sig` to
+private Forgejo Releases. Check attachment limits, proxy timeouts and download
+integrity. Retain the release record, previous signed package and backups.
+A Git mirror update must not trigger promotion or application installation.

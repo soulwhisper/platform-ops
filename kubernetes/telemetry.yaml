@@ -1,0 +1,206 @@
+---
+# Only the full profile owns the Prometheus CRDs and a local metrics/logs backend.
+prometheus-crds: {namespace: monitoring-system, profiles: [observability-full]}
+victoria-metrics-operator:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  values:
+    watchNamespaces: [monitoring-system]
+    operator: {disable_prometheus_converter: false, enable_converter_ownership: true}
+node-exporter:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  optional: true
+  values:
+    prometheus: {monitor: {enabled: true}}
+kube-state-metrics:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  optional: true
+  values:
+    prometheus: {monitor: {enabled: true}}
+smartctl-exporter:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  optional: true
+  values:
+    serviceMonitor: {enabled: true}
+webhook-relay:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  values:
+    fullnameOverride: webhook-relay
+    auth: {existingSecret: relay-token}
+    envFrom: [{secretRef: {name: relay-target}}]
+    config:
+      targets:
+        site:
+          apprise: {url: '{{ env "NOTIFICATION_URL" }}'}
+      routes:
+        alertmanager:
+          target: site
+          title: '{{ .payload.status }}: {{ .payload.commonLabels.alertname }}'
+          message: '{{ .payload.commonAnnotations.summary }}'
+victoria-metrics-k8s-stack:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  values:
+    fullnameOverride: core
+    victoria-metrics-operator: {enabled: false}
+    prometheus-node-exporter: {enabled: false, vmScrape: {enabled: false}}
+    kube-state-metrics: {enabled: false, vmScrape: {enabled: false}}
+    grafana: {enabled: false}
+    defaultDashboards: {enabled: false}
+    defaultRules: {enabled: false}
+    kubelet: {enabled: false}
+    kubeApiServer: {enabled: false}
+    kubeDns: {enabled: false}
+    coreDns: {enabled: false}
+    kubeProxy: {enabled: false}
+    kubeScheduler: {enabled: false}
+    kubeControllerManager: {enabled: false}
+    kubeEtcd: {enabled: false}
+    vmagent:
+      spec: {externalLabels: {cluster: sks}}
+    alertmanager:
+      spec: {secrets: [relay-token]}
+      config:
+        route: {receiver: relay, group_by: [cluster, alertname]}
+        receivers:
+          - name: relay
+            webhook_configs:
+              - url: http://webhook-relay:8080/hooks/alertmanager
+                send_resolved: true
+                http_config:
+                  authorization: {credentials_file: /etc/vm/secrets/relay-token/token}
+silence-operator:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  optional: true
+  values:
+    alertmanagerAddress: http://vmalertmanager-core:9093
+    networkPolicy: {enabled: false}
+victoria-logs-single:
+  profiles: [observability-full]
+  namespace: monitoring-system
+  values:
+    server:
+      fullnameOverride: victoria-logs
+      retentionPeriod: 14d
+victoria-metrics-agent:
+  profiles: [external-telemetry]
+  namespace: monitoring-system
+  site: true
+  writePath: /api/v1/write
+  values:
+    rbac: {create: false}
+    serviceAccount: {automountToken: false}
+    # Replace upstream cluster-wide discovery with the site's static application jobs.
+    config: {scrape_configs: [], useTpl: false}
+victoria-logs-collector:
+  profiles: [observability-full, external-telemetry]
+  namespace: monitoring-system
+  optional: true
+  writePath: /insert/native
+  values:
+    collector:
+      includePodLabels: false
+      excludeFilter: 'NOT kubernetes.pod_labels.platform-ops/logs:=approved'
+  when:
+    observability-full: {remoteWrite: [{url: 'http://victoria-logs:9428'}]}
+blackbox-exporter:
+  profiles: [observability]
+  namespace: monitoring-system
+  values:
+    fullnameOverride: blackbox-exporter
+    config:
+      modules:
+        http_2xx:
+          http: {follow_redirects: false, fail_if_not_ssl: true}
+grafana-operator:
+  profiles: [observability]
+  namespace: monitoring-system
+  values:
+    namespaceScope: true
+    rbac: {useClusterRole: false}
+observability:
+  profiles: [observability]
+  namespace: monitoring-system
+  chart: resources
+  site: true
+  when:
+    observability-full: {full: true}
+    database: {database: true}
+opentelemetry-collector:
+  profiles: [observability]
+  namespace: monitoring-system
+  values:
+    fullnameOverride: application-collector
+    image: {repository: otel/opentelemetry-collector-contrib}
+    mode: deployment
+    rollout: {strategy: Recreate}
+    configMap: {create: false, existingName: application-collector}
+    annotations: {reloader.stakater.com/auto: 'true'}
+    serviceAccount: {automountServiceAccountToken: false}
+    resources: {limits: {memory: 512Mi}}
+    ports:
+      otlp: {enabled: false}
+      jaeger-compact: {enabled: false}
+      jaeger-thrift: {enabled: false}
+      jaeger-grpc: {enabled: false}
+      zipkin: {enabled: false}
+    networkPolicy:
+      enabled: true
+      allowIngressFrom:
+        - namespaceSelector: {matchLabels: {platform-ops/metrics: approved}}
+          podSelector: {matchLabels: {platform-ops/metrics: approved}}
+    extraEnvs:
+      - name: METRICS_WRITE_TOKEN
+        valueFrom: {secretKeyRef: {name: app-metrics-writer, key: token}}
+  when:
+    observability-full: {extraEnvs: []}
+langfuse:
+  profiles: [ai-observability]
+  namespace: monitoring-system
+  site: true
+  values:
+    langfuse:
+      salt: {secretKeyRef: {name: langfuse-client, key: salt}}
+      encryptionKey: {secretKeyRef: {name: langfuse-client, key: encryption-key}}
+      nextauth:
+        secret: {secretKeyRef: {name: langfuse-client, key: nextauth-secret}}
+      features: {telemetryEnabled: false, signUpDisabled: true}
+      gateway: {enabled: false}
+      web:
+        pod:
+          additionalEnv:
+            - name: LANGFUSE_INIT_ORG_ID
+              valueFrom: {secretKeyRef: {name: langfuse-bootstrap, key: org-id, optional: true}}
+            - name: LANGFUSE_INIT_USER_EMAIL
+              valueFrom: {secretKeyRef: {name: langfuse-bootstrap, key: email, optional: true}}
+            - name: LANGFUSE_INIT_USER_PASSWORD
+              valueFrom: {secretKeyRef: {name: langfuse-bootstrap, key: password, optional: true}}
+    postgresql:
+      deploy: false
+      args: sslmode=require&sslaccept=strict
+      auth:
+        existingSecret: langfuse-client
+        secretKeys: {userPasswordKey: postgres-password}
+    redis:
+      deploy: false
+      tls: {enabled: true}
+      auth: {existingSecret: langfuse-client, existingSecretPasswordKey: redis-password}
+    clickhouse:
+      deploy: false
+      cluster: {enabled: false}
+      database: langfuse
+      httpPort: 8443
+      nativePort: 9440
+      migration: {ssl: true}
+      auth: {username: langfuse, existingSecret: langfuse-client, existingSecretKey: clickhouse-password}
+    s3:
+      deploy: false
+      accessKeyId: {secretKeyRef: {name: langfuse-client, key: s3-access-key-id}}
+      secretAccessKey: {secretKeyRef: {name: langfuse-client, key: s3-secret-access-key}}
+      mediaUpload: {enabled: false}
+      batchExport: {enabled: false}

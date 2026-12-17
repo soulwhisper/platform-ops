@@ -1,0 +1,20 @@
+{
+  "uid": "platform-applications",
+  "title": "Application HTTPS availability",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "panels": [
+    {
+      "id": 1, "title": "Successful probes (1 = healthy)", "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "platform-metrics"},
+      "targets": [{"refId": "A", "expr": "probe_success{job=\"site-probe\"}"}]
+    },
+    {
+      "id": 2, "title": "HTTPS probe duration (seconds)", "type": "timeseries",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "platform-metrics"},
+      "targets": [{"refId": "A", "expr": "probe_duration_seconds{job=\"site-probe\"}"}]
+    }
+  ]
+}

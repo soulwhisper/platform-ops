@@ -1,0 +1,29 @@
+{{- if eq .Release.Name "application-audit" }}
+apiVersion: kyverno.io/v1
+kind: Policy
+metadata: {name: application-security}
+spec:
+  rules:
+    - name: audit-privileged-containers
+      match:
+        any:
+          - resources: {kinds: [Pod]}
+      validate:
+        failureAction: Audit
+        message: Application containers must not run privileged.
+        podSecurity: {level: baseline, version: latest}
+{{- end }}
+{{- if eq .Release.Name "application-backup" }}
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata: {name: application-files}
+spec:
+  sourcePVC: {{ required "Set an application source PVC" .Values.sourcePVC | quote }}
+  trigger: {schedule: {{ required "Set the backup schedule" .Values.schedule | quote }}}
+  restic:
+    repository: {{ required "Set external restic repository Secret" .Values.repository | quote }}
+    copyMethod: Snapshot
+    volumeSnapshotClassName: {{ required "Set snapshot class" .Values.snapshotClass | quote }}
+    storageClassName: {{ required "Set storage class" .Values.storageClass | quote }}
+    retain: {daily: 7, weekly: 4}
+{{- end }}

@@ -23,10 +23,10 @@ external-dns:
   chart: oci://registry.k8s.io/external-dns/charts/external-dns
   version: "1.24.0"
   sha256: 5bd5e88c90ff1cbf60317f09c81e4e5f5d399078318f5fd9719568d7ee3ff607
-gateway-api-crds:
-  chart: oci://ghcr.io/wiremind/wiremind-helm-charts/gateway-api-crds
-  version: "1.7.0"
-  sha256: 1855368e5072deea66a942542ff44a081b8f2a1fc9968179d042ceff49d664cb
+external-secrets:
+  chart: https://github.com/external-secrets/external-secrets/releases/download/helm-chart-2.15.0/external-secrets-2.15.0.tgz
+  version: "2.15.0"
+  sha256: ed94d41cc67e392ea45e370345eb491b0fdc21387f1aaaefcf8e2e6c85089e1d
 grafana-operator:
   chart: oci://ghcr.io/grafana/helm-charts/grafana-operator
   version: "5.26.0"
@@ -43,10 +43,14 @@ kube-state-metrics:
   chart: oci://ghcr.io/prometheus-community/charts/kube-state-metrics
   version: "9.2.0"
   sha256: d20822510b6199301adee2687163e22e7e81f68b845289ccb11f66a296e43a78
-metallb:
-  chart: https://github.com/metallb/metallb/releases/download/metallb-chart-0.16.2/metallb-0.16.2.tgz
-  version: "0.16.2"
-  sha256: 96667a810bdf9b9d1e6d320af16a4e66c63ba56301bc21005e645cd7a1c298a4
+kyverno:
+  chart: https://kyverno.github.io/kyverno/kyverno-3.10.0.tgz
+  version: "3.10.0"
+  sha256: 55961392dc0821eb367323f0e9585c061dd4407ef7ada921bd56ea1642c2a301
+langfuse:
+  chart: https://github.com/langfuse/langfuse-k8s/releases/download/langfuse-2.4.1/langfuse-2.4.1.tgz
+  version: "2.4.1"
+  sha256: b199fb7bffdd3ad875cbd5b68c045213ecd37031c1697816fc9cf5020c0f3c67
 multica:
   chart: oci://ghcr.io/multica-ai/charts/multica
   version: "0.16.0"
@@ -55,6 +59,10 @@ node-exporter:
   chart: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
   version: "6.0.0"
   sha256: 9e5f54b9e5cd8ff8938a3b46fb10f972f6e384aaf83668d4970bf3ee3d025e87
+opentelemetry-collector:
+  chart: https://github.com/open-telemetry/opentelemetry-helm-charts/releases/download/opentelemetry-collector-0.185.0/opentelemetry-collector-0.185.0.tgz
+  version: "0.185.0"
+  sha256: 1e08fcd694075ee659d50ff4e48e5757d08481861e2c3bd3d7785b55b430dcd1
 plugin-barman-cloud:
   chart: oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
   version: "0.9.0"
@@ -67,10 +75,6 @@ reloader:
   chart: oci://ghcr.io/stakater/charts/reloader
   version: "2.2.21"
   sha256: 11ff5a65b78c1d2a420f6e3f6e6861b8d6c8a241ba03b1572b06c1d5aecc09d0
-seaweedfs:
-  chart: https://seaweedfs.github.io/seaweedfs/helm/seaweedfs-4.58.0.tgz
-  version: "4.58.0"
-  sha256: 4a6791b0a6b2e269a68d3b6504665aed77de51673f1b5cf71c881339f3b5d33b
 silence-operator:
   chart: oci://gsoci.azurecr.io/charts/giantswarm/silence-operator
   version: "0.22.0"
@@ -79,10 +83,6 @@ smartctl-exporter:
   chart: oci://ghcr.io/prometheus-community/charts/prometheus-smartctl-exporter
   version: "0.20.1"
   sha256: a19880dd3e337a3d66a5a8365fe9e16e26f5215dab2542b85445161b7b275275
-snapshot-controller:
-  chart: oci://ghcr.io/piraeusdatastore/helm-charts/snapshot-controller
-  version: "5.4.1"
-  sha256: d9cb4e63a1ebe8d87776d0f06a53471d0ee78f1d473a559545d08d7475bbecbd
 trust-manager:
   chart: oci://quay.io/jetstack/charts/trust-manager
   version: "v0.26.0"

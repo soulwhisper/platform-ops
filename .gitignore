@@ -1,10 +1,13 @@
-# Only the example inventory and shared release settings are public.
-/infrastructure/rke2/inventory.*
-!/infrastructure/rke2/inventory.example.yaml
-/infrastructure/rke2/inventory/
-/infrastructure/rke2/host_vars/
-/infrastructure/rke2/group_vars/*
-!/infrastructure/rke2/group_vars/all.yaml
+# Preserve private inventories left behind by earlier field packs.
+/infrastructure/rke2/
+site.yaml
+site.yml
+inference.yaml
+*.lic
+*.pptx
+*.pdf
+*.token
+*.kubeconfig.yaml
 
 # Local credentials, including copies exported from a server
 .env

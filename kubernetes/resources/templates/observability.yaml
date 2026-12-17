@@ -1,4 +1,90 @@
 {{- if eq .Release.Name "observability" }}
+{{- $https := `^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$` }}
+{{- if not (regexMatch $https (required "Set an authorized application HTTPS probe" .Values.probe)) }}
+{{- fail "probe must use HTTPS without credentials, query parameters or fragments" }}
+{{- end }}
+{{- if not .Values.full }}
+{{- range $url := list .Values.metricsQuery .Values.metricsWrite }}
+{{- if not (regexMatch $https (required "Set metricsQuery and metricsWrite for light observability" $url)) }}
+{{- fail "metricsQuery and metricsWrite must use HTTPS without credentials, query parameters or fragments" }}
+{{- end }}
+{{- end }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: application-probes}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: blackbox-exporter}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/instance: opentelemetry-collector}}
+      ports: [{port: 9115, protocol: TCP}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: application-collector}
+data:
+  relay: |
+    extensions:
+      health_check: {endpoint: "${env:MY_POD_IP}:13133"}
+    receivers:
+      otlp:
+        protocols:
+          http: {endpoint: "${env:MY_POD_IP}:4318"}
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: site-probe
+              scrape_interval: 30s
+              metrics_path: /probe
+              params:
+                module: [http_2xx]
+                target: [{{ .Values.probe | quote }}]
+              static_configs:
+                - targets: ['blackbox-exporter:9115']
+              metric_relabel_configs:
+                - {source_labels: [__name__], regex: 'probe_success|probe_duration_seconds', action: keep}
+    processors:
+      memory_limiter: {check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20}
+      batch: {}
+      filter/application:
+        error_mode: propagate
+        metric_conditions:
+          - 'metric.name != "http.server.request.duration" or metric.unit != "s"'
+          - 'metric.type != METRIC_DATA_TYPE_HISTOGRAM or metric.aggregation_temporality != AGGREGATION_TEMPORALITY_CUMULATIVE'
+          - 'not IsMatch(resource.attributes["service.name"], "^[a-zA-Z0-9._-]{1,63}$$")'
+          - 'not IsMatch(resource.attributes["service.instance.id"], "^[a-zA-Z0-9._-]{1,63}$$")'
+          - 'Len(datapoint.exemplars) != 0 or Len(datapoint.attributes) != 1'
+          - 'not IsMatch(String(datapoint.attributes["http.response.status_code"]), "^[1-5][0-9][0-9]$$")'
+      transform/application:
+        error_mode: propagate
+        metric_statements:
+          - 'keep_keys(resource.attributes, ["service.name", "service.instance.id"])'
+    exporters:
+      prometheus_remote_write:
+        target_info: {enabled: false}
+        disable_scope_info: true
+        http:
+          {{- if .Values.full }}
+          endpoint: http://vmsingle-core:8428/api/v1/write
+          tls: {insecure: true}
+          {{- else }}
+          endpoint: {{ .Values.metricsWrite | quote }}
+          headers: {Authorization: "Bearer ${env:METRICS_WRITE_TOKEN}"}
+          {{- end }}
+    service:
+      extensions: [health_check]
+      pipelines:
+        metrics/application:
+          receivers: [otlp]
+          processors: [memory_limiter, filter/application, transform/application, batch]
+          exporters: [prometheus_remote_write]
+        metrics/probe:
+          receivers: [prometheus]
+          processors: [memory_limiter, batch]
+          exporters: [prometheus_remote_write]
+---
 apiVersion: grafana.integreatly.org/v1beta1
 kind: Grafana
 metadata:
@@ -21,13 +107,25 @@ kind: GrafanaDatasource
 metadata: {name: metrics}
 spec:
   instanceSelector: {matchLabels: {instance: platform}}
+  {{- if not .Values.full }}
+  valuesFrom:
+    - targetPath: secureJsonData.httpHeaderValue1
+      valueFrom: {secretKeyRef: {name: app-metrics-reader, key: token}}
+  {{- end }}
   datasource:
     uid: platform-metrics
-    name: VictoriaMetrics
+    name: Application metrics
     type: prometheus
     access: proxy
-    url: http://vmsingle-core:8428
     isDefault: true
+    {{- if .Values.full }}
+    url: http://vmsingle-core:8428
+    {{- else }}
+    url: {{ .Values.metricsQuery | quote }}
+    jsonData: {httpHeaderName1: Authorization}
+    secureJsonData: {httpHeaderValue1: 'Bearer ${token}'}
+    {{- end }}
+{{- if .Values.full }}
 ---
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaDatasource
@@ -40,6 +138,7 @@ spec:
     type: victoriametrics-logs-datasource
     access: proxy
     url: http://victoria-logs:9428
+{{- end }}
 ---
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaFolder
@@ -49,7 +148,7 @@ spec:
   instanceSelector: {matchLabels: {instance: platform}}
 ---
 {{ .Files.Get "boards.yaml" | required "Build dashboard ConfigMaps first" }}
-{{ range $name := list "nodes" "kubernetes" "network" "storage" "postgres" }}
+{{ range $name := list "applications" "nodes" "kubernetes" "network" "storage" "postgres" }}
 ---
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaDashboard
@@ -59,19 +158,8 @@ spec:
   folderRef: baseline
   configMapRef: {name: platform-{{ $name }}, key: {{ $name }}.json}
 {{ end }}
----
-apiVersion: monitoring.coreos.com/v1alpha1
-kind: ScrapeConfig
-metadata: {name: site-probe}
-spec:
-  metricsPath: /probe
-  params: {module: [http_2xx]}
-  staticConfigs:
-    - targets: [{{ required "Set a public HTTPS probe target" .Values.probe | quote }}]
-  relabelings:
-    - {sourceLabels: [__address__], targetLabel: __param_target}
-    - {sourceLabels: [__param_target], targetLabel: instance}
-    - {targetLabel: __address__, replacement: 'blackbox-exporter:9115'}
+{{- if .Values.full }}
+{{- if .Values.database }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
@@ -80,6 +168,7 @@ spec:
   namespaceSelector: {matchNames: [database-system]}
   selector: {matchLabels: {cnpg.io/cluster: platform-db}}
   podMetricsEndpoints: [{port: metrics}]
+{{- end }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -89,13 +178,15 @@ spec:
     - name: platform-health
       rules:
         - alert: SiteProbeFailed
-          expr: probe_success == 0 or absent(probe_success)
+          expr: probe_success{job="site-probe"} == 0
           for: 5m
-          labels: {severity: warning}
-          annotations: {summary: 'Check Gateway, certificate, DNS and blackbox exporter connectivity.'}
-        - alert: ClusterTelemetryMissing
-          expr: absent(up{job="kubelet"} == 1)
-          for: 10m
-          labels: {severity: warning}
-          annotations: {summary: 'Check VMAgent discovery, kubelet reachability and remote write to VictoriaMetrics.'}
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'Application HTTPS check failed. See docs/deployment/observability.md#probe-response.'
+        - alert: SiteProbeMissing
+          expr: absent_over_time(probe_success{job="site-probe"}[5m])
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'No application probe samples for five minutes. See docs/deployment/observability.md#probe-response.'
+{{- end }}
 {{- end }}

@@ -1,4 +1,4 @@
-"""Collect on a connected Jammy twin, build a ZIP64 release, verify or import it."""
+"""Collect SKS application images and controller tools, build, verify or import a ZIP64 release."""
 
 import argparse
 from contextlib import nullcontext
@@ -34,7 +34,7 @@ def digest(stream, target=None, name=''):
     tail = b''
     while block := stream.read(1024 * 1024):
         if name and not name.startswith(('.cache/', 'offline/tools/', 'offline/wheels/',
-                                         'offline/rke2/', 'offline/images/blobs/')):
+                                         'offline/images/blobs/')):
             require(not re.search(rb'-{5}BEGIN [A-Z0-9 ]*PRIVATE KEY-{5}', tail + block),
                     f'Private key in {name}')
             tail = block[-80:]
@@ -79,7 +79,7 @@ def text(opener, name):
 
 
 def image_ref(value):
-    # Normalize Docker short names before applying the containerd mirror prefix.
+    # Normalize Docker short names before applying the site registry prefix.
     base, _, pin = value.partition('@')
     require('@' not in value or re.fullmatch('sha256:' + HEX, pin), f'Invalid digest: {value}')
     first, _, rest = base.partition('/')
@@ -103,8 +103,7 @@ def release(opener, names):
     allow = '.github/field-pack.files'
     public = set(text(opener, allow).splitlines())
     require(public == set((ROOT / allow).read_text().splitlines()), 'Use the matching release allowlist')
-    for path in ('.mise.toml', 'scripts/offline/assets.json', 'infrastructure/rke2/version.yaml',
-                 'kubernetes/charts.lock.yaml', 'infrastructure/rke2/group_vars/all.yaml'):
+    for path in ('.mise.toml', 'compatibility.yaml', 'scripts/offline/assets.json', 'kubernetes/charts.lock.yaml'):
         require(text(opener, path) == (ROOT / path).read_text(), f'Use matching release pins: {path}')
     require({'justfile', 'scripts/offline/run.sh', 'scripts/offline/bundle.py',
              'scripts/offline/assets.json', allow} <= public, 'Incomplete public release')
@@ -112,38 +111,32 @@ def release(opener, names):
         require(not path.startswith(('offline/', '.cache/', 'site/'))
                 and not re.search(r'(^|/)(\.env(?!\.example$)|inventory\.ya?ml|kubeconfig|talosconfig|controlplane\.yaml|worker\.yaml|secrets?\.|id_rsa|id_ed25519)|\.kubeconfig(\.|$)|\.(key|pem|p12|pfx)$', path, re.I),
                 f'Private or reserved path: {path}')
-    public.update(('images.txt', 'kubernetes/dashboards/SHA256SUMS'))
-    if 'kubernetes/resources/boards.yaml' in names:
-        public.add('kubernetes/resources/boards.yaml')
+    public.update(('images.txt', 'kubernetes/resources/boards.yaml'))
     required = images(text(opener, 'images.txt'))
     require(required, 'Empty images.txt')
     charts = re.findall(rf'^  sha256: ({HEX})$', text(opener, 'kubernetes/charts.lock.yaml'), re.M)
     require(charts, 'Missing chart hashes')
     pins = {f'.cache/charts/{sha}.tgz': sha for sha in charts}
-    versions = text(opener, 'infrastructure/rke2/version.yaml')
-    builds = re.findall(rf'^  (amd64|arm64):\n    version: (v[\d.]+\+rke2r\d+)\n    sha256: ({HEX})$', versions, re.M)
-    require({a for a, _, _ in builds} == CPUS.keys(), 'Missing RKE2 release pins')
-    for arch, version, sha in builds:
-        pins[f'.cache/rke2/rke2-{version}-{arch}.tar.gz'] = sha
     public.update(pins)
-    for line in text(opener, 'kubernetes/dashboards/SHA256SUMS').splitlines():
-        sha, path = line.split('  ', 1)
-        require(re.fullmatch(HEX, sha) and path in public and path.startswith('kubernetes/dashboards/source/'),
-                f'Invalid dashboard checksum: {path}')
-        pins[path] = sha
+    dashboards = {p for p in public if p.startswith('kubernetes/dashboards/source/') and p.endswith('.json')}
+    if dashboards:
+        sums = 'kubernetes/dashboards/SHA256SUMS'
+        public.add(sums)
+        for line in text(opener, sums).splitlines():
+            sha, path = line.split('  ', 1)
+            require(re.fullmatch(HEX, sha) and path in dashboards, f'Invalid dashboard checksum: {path}')
+            dashboards.remove(path)
+            pins[path] = sha
+        require(not dashboards, f'Missing dashboard checksums: {sorted(dashboards)}')
     require(public == names, f'Unexpected or missing public files: {sorted(public ^ names)}')
-    packages = re.search(r'^rke2_ubuntu_packages:\n((?:  - [\w.+-]+\n)+)',
-                         text(opener, 'infrastructure/rke2/group_vars/all.yaml'), re.M)
-    require(packages, 'Missing Ubuntu prerequisites')
-    return pins, required, packages[1].replace('  - ', '').split()
+    return pins, required
 
 
 def assets(opener, arch):
     versions = dict(re.findall(r'^(\w+) = "([\d.]+)"$', text(opener, '.mise.toml'), re.M))
-    rke2 = re.search(rf'^  {arch}:\n    version: (\S+)', text(opener, 'infrastructure/rke2/version.yaml'), re.M)
-    versions.update(arch=arch, cpu=CPUS[arch], rke2=rke2[1].replace('+', '%2B'))
+    versions.update(arch=arch, cpu=CPUS[arch])
     for pattern, pin in json.loads(text(opener, 'scripts/offline/assets.json')).items():
-        yield pattern.format(**versions), pin.get('url', '').format(**versions), pin.get('any') or pin[arch]
+        yield pattern.format(**versions), pin.get('url', '').format(**versions), pin[arch]
 
 
 def fetch(path, url, sha):
@@ -158,18 +151,6 @@ def fetch(path, url, sha):
         require(digest(response, out) == sha, f'Bad download: {path}')
 
 
-def debs(directory, packages):
-    # Use the staging twin's installed package set and the site's signed APT snapshot.
-    directory.mkdir(parents=True)
-    with tempfile.TemporaryDirectory(dir=directory) as cache:
-        subprocess.run(['apt-get', '--download-only', '--reinstall', '--no-install-recommends',
-                        '-o', 'Debug::NoLocking=true', '-o', 'Dir::Cache::archives=' + cache,
-                        '-y', 'install', *packages], check=True)
-        for path in Path(cache).glob('*.deb'):
-            path.rename(directory / path.name)
-    return {path.name: file_hash(path) for path in sorted(directory.glob('*.deb'))}
-
-
 def reg_digest(binary, reference):
     result = subprocess.check_output([binary, 'image', 'digest', reference], text=True).strip()
     require(re.fullmatch('sha256:' + HEX, result), f'Bad registry digest for {reference}')
@@ -177,9 +158,8 @@ def reg_digest(binary, reference):
 
 
 def collect(args):
-    arch = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
-    require(arch in CPUS and CPUS[arch] == platform.machine() and platform.freedesktop_os_release()['VERSION_ID'] == '22.04',
-            'Collect on a native Ubuntu 22.04 amd64 or arm64 twin')
+    arch = next((key for key, cpu in CPUS.items() if cpu == platform.machine()), None)
+    require(platform.system() == 'Linux' and arch, 'Collect on Linux matching the amd64 or arm64 controller')
     payload = args.payload.resolve()
     payload.mkdir(parents=True)
     offline = payload / 'offline'
@@ -187,13 +167,13 @@ def collect(args):
         root, names = members(archive)
         def opener(name):
             return archive.open(f'{root}/{name}')
-        _, refs, packages = release(opener, names)
+        _, refs = release(opener, names)
         if args.extra_images:
             refs.update(images(args.extra_images.read_text()))
         for path, url, sha in assets(opener, arch):
             fetch(offline / path, url, sha)
-    lock = {'arch': arch, 'public_sha256': file_hash(args.public), 'images': {},
-            'debs': debs(offline / 'debs' / arch, packages)}
+    lock = {'controller_arch': arch, 'workload_arches': sorted(set(args.workload_arch)),
+            'public_sha256': file_hash(args.public), 'images': {}}
     binary = offline / 'tools/regctl'
     binary.chmod(0o755)
     for ref in sorted(refs):
@@ -207,7 +187,7 @@ def collect(args):
     (payload / MANIFEST).write_text(json.dumps(lock, indent=2, sort_keys=True) + '\n')
 
 
-def image_pins(opener, refs, arch):
+def image_pins(opener, refs, arches):
     # Walk the actual OCI descriptor graph, not merely a list of exported tags.
     layout, index = f'{LAYOUT}/oci-layout', f'{LAYOUT}/index.json'
     require(json.loads(text(opener, layout))['imageLayoutVersion'] == '1.0.0', 'Invalid OCI layout')
@@ -224,14 +204,20 @@ def image_pins(opener, refs, arch):
     def visit(entry):
         manifest = json.loads(text(opener, blob(entry)))
         if 'manifests' in manifest:
-            available = False
+            available = set()
             for child in manifest['manifests']:
-                available |= visit(child)
+                available.update(visit(child))
             return available
         for layer in manifest['layers'] or ():
             blob(layer)
         config = json.loads(text(opener, blob(manifest['config'])))
-        return config.get('os') == 'linux' and config.get('architecture') == arch
+        if config.get('os') != 'linux':
+            return set()
+        arch = config.get('architecture')
+        declared = entry.get('platform')
+        if declared and (declared.get('os'), declared.get('architecture')) != ('linux', arch):
+            return set()
+        return {arch}
 
     required = set(refs.values())
     require(len(roots) == len(required) and {item['digest'] for item in roots} == required,
@@ -239,16 +225,21 @@ def image_pins(opener, refs, arch):
     for entry in roots:
         require(entry['annotations']['org.opencontainers.image.ref.name'] == entry['digest'][7:],
                 'Incorrect OCI tag')
-        require(visit(entry), f'No linux/{arch} image in {entry["digest"]}')
+        missing = arches - visit(entry)
+        require(not missing, f'Missing Linux architectures {sorted(missing)} in {entry["digest"]}')
     return pins
 
 
-def payload_pins(opener, required, packages, source):
+def payload_pins(opener, required, source):
     lock = json.loads(text(opener, MANIFEST))
-    require(set(lock) == {'arch', 'debs', 'images', 'public_sha256'} and lock['arch'] in CPUS
+    require(set(lock) == {'controller_arch', 'workload_arches', 'images', 'public_sha256'}
+            and lock['controller_arch'] in CPUS
             and re.fullmatch(HEX, lock['public_sha256']) and (not source or source == lock['public_sha256']),
             'Invalid payload manifest or different public ZIP')
-    arch, refs = lock['arch'], lock['images']
+    arch, refs = lock['controller_arch'], lock['images']
+    arches = set(lock['workload_arches'])
+    require(arches and arches <= CPUS.keys() and sorted(arches) == lock['workload_arches'],
+            'Invalid workload architectures')
     require(required <= refs.keys(), f'Missing image references: {sorted(required - refs.keys())}')
     tags = {}
     for ref, sha in refs.items():
@@ -259,14 +250,7 @@ def payload_pins(opener, required, packages, source):
             require(tags.setdefault(base, sha) == sha, f'Conflicting image tag: {base}')
     pins = {MANIFEST: None}
     pins.update({'offline/' + path: sha for path, _, sha in assets(opener, arch)})
-    installed = set()
-    for name, sha in lock['debs'].items():
-        match = re.fullmatch(rf'([a-z0-9.+-]+)_[\w.%+~-]+_(?:all|{arch})\.deb', name)
-        require(match and match[1] not in installed and re.fullmatch(HEX, sha), f'Invalid package: {name}')
-        installed.add(match[1])
-        pins[f'offline/debs/{arch}/{name}'] = sha
-    require(installed.issuperset(packages), f'Missing packages: {sorted(set(packages) - installed)}')
-    pins.update(image_pins(opener, refs, arch))
+    pins.update(image_pins(opener, refs, arches))
     return pins
 
 
@@ -295,18 +279,15 @@ def process(archive, output=None, payload=None, source=None, public_only=False):
             return (payload / name).open('rb')
         return archive.open(f'{root}/{name}')
 
-    pins, refs, packages = release(opener, public)
+    pins, refs = release(opener, public)
     if not public_only:
-        expected = payload_pins(opener, refs, packages, source)
+        expected = payload_pins(opener, refs, source)
         require(offline == expected.keys(), f'Unexpected or missing payload files: {sorted(offline ^ expected.keys())}')
         pins.update(expected)
     sums = []
     for name in sorted(public | offline):
         target = output.open(f'{root}/{name}', 'w', force_zip64=True) if output else nullcontext()
         with opener(name) as stream, target as dest:
-            if name.endswith('.deb'):
-                require(stream.read(8) == b'!<arch>\n', f'Invalid Debian archive: {name}')
-                stream.seek(0)
             actual = digest(stream, dest, name)
         require(not pins.get(name) or pins[name] == actual, f'Checksum mismatch: {name}')
         if not public_only:
@@ -335,14 +316,28 @@ def build(args):
 
 
 def import_images(args):
-    require(re.fullmatch(HOST, args.registry) and re.fullmatch(HOST, args.internal), 'Expected registry host names')
+    for host in (args.registry, args.internal):
+        if host is not None:
+            require(re.fullmatch(HOST, host) and ('.' in host or ':' in host or host == 'localhost'),
+                    'Expected a fully qualified site registry host or host:port')
     refs = json.loads((ROOT / MANIFEST).read_text())['images']
+    targets = {}
     for ref, sha in refs.items():
+        require(re.fullmatch('sha256:' + HEX, sha) and ('@' not in ref or ref.endswith('@' + sha)),
+                f'Invalid image pin: {ref}')
         base = image_ref(ref).split('@')[0]
         if ':' not in base.split('/')[-1]:
             base += ':sha256-' + sha[7:]
-        target = base if base.startswith(args.internal + '/') else f'{args.registry}/{base}'
+        host, _, repo = base.partition('/')
+        if host in (args.registry, args.internal):
+            target = base
+        else:
+            require(':' not in host, f'Cannot mirror a host:port as a repository prefix: {host}')
+            target = f'{args.registry}/{host}/{repo}'
+        require(targets.setdefault(target, sha) == sha, f'Conflicting destination: {target}')
+    for target, sha in targets.items():
         local = f'ocidir://{ROOT}/{LAYOUT}:{sha[7:]}'
+        require(reg_digest('regctl', local) == sha, f'Local digest differs: {target}')
         subprocess.run(['regctl', 'image', 'copy', '--force-recursive', '--include-external', local, target], check=True)
         require(reg_digest('regctl', target) == sha, f'Imported digest differs: {target}')
         print(target, sha, flush=True)
@@ -359,12 +354,14 @@ def main():
             cmd.add_argument('output', type=Path)
         else:
             cmd.add_argument('--extra-images', type=Path)
+            cmd.add_argument('--workload-arch', choices=CPUS, action='append', required=True,
+                             help='Required Linux workload architecture; repeat for mixed SKS pools')
     for action in ('verify', 'verify-public'):
         commands.add_parser(action).add_argument('archive', type=Path)
     commands.add_parser('check-images', help='Compare a rendered image list on stdin with the installed lock')
     cmd = commands.add_parser('import')
     cmd.add_argument('registry')
-    cmd.add_argument('--internal', default='git.example.internal')
+    cmd.add_argument('--internal', help='Additional site-owned registry to publish to directly')
     args = parser.parse_args()
     if args.command in ('verify', 'verify-public'):
         with ZipFile(args.archive) as archive:

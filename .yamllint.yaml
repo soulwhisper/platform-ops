@@ -1,8 +1,5 @@
 ---
 extends: default
-ignore: |
-  infrastructure/rke2/inventory.yaml
-  infrastructure/rke2/host_vars/
 rules:
   indentation:
     spaces: 2

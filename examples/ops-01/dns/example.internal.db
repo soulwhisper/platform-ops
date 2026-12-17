@@ -1,7 +1,7 @@
 $ORIGIN example.internal.
 $TTL 300
 @        IN SOA dns.example.internal. hostmaster.example.internal. (
-            2026121701 3600 600 86400 300 )
+            2026121702 3600 600 86400 300 )
 @        IN NS dns.example.internal.
 dns      IN A 172.19.162.100
 ntp      IN A 172.19.162.100
@@ -12,7 +12,4 @@ packages IN CNAME ops-01
 registry IN CNAME ops-01
 s3       IN CNAME ops-01
 vault    IN CNAME ops-01
-api      IN A 172.19.162.20
-cp-01    IN A 172.19.162.21
-cp-02    IN A 172.19.162.22
-cp-03    IN A 172.19.162.23
+sks      IN A 172.19.162.20

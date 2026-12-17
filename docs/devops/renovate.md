@@ -5,8 +5,8 @@ Forgejo mirrors and production configuration repositories from bot discovery.
 Copying a GitHub checkout does not make its automation suitable for deployment.
 
 The public `.github/renovate.json5` configuration proposes changes for lab
-validation. No automated merge, promotion or deployment is intended. Review
-RKE2 version and checksum pairs together. Recompute chart archive hashes from
+validation. No automated merge, promotion or deployment is intended.
+Recompute chart archive hashes from
 trusted release assets: an OCI manifest digest is not a tarball checksum.
 Refresh corresponding offline tool, image and package locks and test a fresh
 install before approving a release. HTTP chart sources and local dashboard

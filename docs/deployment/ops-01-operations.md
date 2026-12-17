@@ -6,21 +6,22 @@ for an imported Compose bundle.
 
 ## Publish the release and backups
 
-- Create a private `platform/platform-ops` repository in Forgejo. Push the
-  reviewed branch and tags from a trusted clone. Attach the **unchanged** ZIP
-  and signed checksums to the matching release. Forgejo's `[attachment]`
+- Verify the approved GitHub release on connected staging. Build and sign
+  the [site bundle](../devops/bundle.md). Create a private `platform/platform-ops`
+  repository in Forgejo. Push the reviewed branch and tags from a trusted clone.
+  Attach the **unchanged** site ZIP and signed checksums to the matching
+  release. Forgejo's `[attachment]`
   limit here is **65,536 MiB (64 GiB) per file**, including ZIP64. Allow
   space for temporary uploads and the final copy on the Forgejo disk.
-  Check client and upstream proxy limits and test a full download and
-  checksum before shipping. For larger archives use the package host with
-  a verified digest or deliberately raise and re-test the site limit.
+  Check client and upstream proxy limits. Download the complete archive and
+  verify the signature and checksum before shipping. For larger archives raise and
+  re-test the site limit before publication.
   Use separate scoped package tokens for OCI pushes and pulls at
   `git.example.internal/platform/`. Git mirroring does not copy release
   attachments or container packages. Do not automate cluster updates from
-  the internal mirror.
+  the internal mirror. No internal Renovate runs; field updates are manual.
 - Copy approved public-to-the-LAN files under `/opt/apps/packages/public/`.
-  For `https://packages.example.internal/rke2` preserve the `/rke2/` tree and
-  filenames expected by the inventory. Directories must be traversable and
+  Do not publish private field bundles here. Directories must be traversable and
   files readable by nginx workers. Check a download against its approved
   digest. nginx does not create or sign an APT repository.
 - Import the full workload inventory before relying on disconnected pulls.
@@ -32,24 +33,14 @@ for an imported Compose bundle.
   `docker compose up -d --pull never --force-recreate zot`. Block
   public egress and confirm both a known image pull and a missing-image
   failure. A warm cache is not an inventory.
-- Use the bootstrap S3 identity only for provisioning. With AWS CLI installed
-  and the site CA trusted, create and check a dedicated bucket:
-
-  ```bash
-  (
-    config=/opt/apps/seaweedfs/s3.json
-    export AWS_ACCESS_KEY_ID=$(jq -r '.identities[0].credentials[0].accessKey' "$config")
-    export AWS_SECRET_ACCESS_KEY=$(jq -r '.identities[0].credentials[0].secretKey' "$config")
-    export AWS_DEFAULT_REGION=us-east-1
-    aws --endpoint-url https://s3.example.internal s3 mb s3://rke2-etcd
-    aws --endpoint-url https://s3.example.internal s3 ls
-  )
-  ```
-
-  Generate distinct bucket-scoped identities in the private S3 config for
-  etcd, database and volume backups. Preserve owner `10002:10002` and mode
-  `0600`; recreate `seaweedfs` after changing the bind-mounted file. Test
-  write, read and restore with each actual client, and reject unsigned access.
+- Use independent external S3 for recovery, with separate bucket-scoped
+  identities for database, volume and operations backups. Verify TLS,
+  retention, write, read and isolated restore through each actual client.
+  Reject unsigned access. Keep emergency credentials outside this host.
+  The local Compose example is for integration tests: use its bootstrap
+  identity only for provisioning, preserve `10002:10002` and `0600` on
+  `/opt/apps/seaweedfs/s3.json` and recreate `seaweedfs` after changing
+  the bind-mounted credentials.
 
 ## Hangar: OCI transfers only
 

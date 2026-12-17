@@ -1,6 +1,3 @@
-[env]
-KUBECONFIG = '{{config_root}}/infrastructure/rke2/kubeconfig'
-
 [tools]
 just = "1.59.0"
 uv = "0.13.13"

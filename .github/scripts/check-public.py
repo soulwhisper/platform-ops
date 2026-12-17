@@ -9,7 +9,7 @@ import subprocess
 
 # Direct runtime pins must be installable from the disconnected wheel set.
 assets = json.loads(Path('scripts/offline/assets.json').read_text())
-for package, version in re.findall(r'(ansible-core|pyyaml)==([\d.]+)', Path('justfile').read_text()):
+for package, version in re.findall(r'(pyyaml)==([\d.]+)', Path('justfile').read_text()):
     prefix = f"wheels/{package.replace('-', '_')}-{version}-"
     if not any(path.startswith(prefix) for path in assets):
         raise SystemExit(f'Offline wheels do not match {package}=={version}')
@@ -46,8 +46,9 @@ for line in Path('.github/field-pack.files').read_text().splitlines():
     path = Path(line)
     if path.is_absolute() or '..' in path.parts or path.resolve() != Path.cwd() / path:
         raise SystemExit(f'Unsafe public file: {path}')
-    if (path.name in {'.env', 'inventory.yaml', 'secrets.yaml', 'talosconfig', 'controlplane.yaml', 'worker.yaml'}
-            or 'kubeconfig' in path.name.lower().split('.') or path.suffix in {'.key', '.pem', '.p12'}):
+    if (path.name in {'.env', 'inventory.yaml', 'site.yaml', 'site.yml', 'secrets.yaml', 'talosconfig'}
+            or 'kubeconfig' in path.name.lower() or path.suffix.lower() in
+            {'.key', '.pem', '.p12', '.pptx', '.pdf', '.lic', '.token'}):
         raise SystemExit(f'Private path: {path}')
     text = path.read_text()
     if re.search(r'-----BEGIN [^\n]*PRIVATE KEY-----|^\s*client-key-data:\s*\S', text, re.M):

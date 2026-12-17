@@ -23,6 +23,9 @@
           "urls": ["https://registry-1.docker.io"],
           "content": [
             {"prefix": "library/nginx", "destination": "/docker.io"},
+            {"prefix": "langfuse/langfuse", "destination": "/docker.io"},
+            {"prefix": "langfuse/langfuse-worker", "destination": "/docker.io"},
+            {"prefix": "otel/opentelemetry-collector-contrib", "destination": "/docker.io"},
             {"prefix": "chrislusf/seaweedfs", "destination": "/docker.io"},
             {"prefix": "victoriametrics/operator", "destination": "/docker.io"},
             {"prefix": "victoriametrics/victoria-logs", "destination": "/docker.io"},
@@ -38,6 +41,7 @@
             {"prefix": "cloudnative-pg/cloudnative-pg", "destination": "/ghcr.io"},
             {"prefix": "cloudnative-pg/plugin-barman-cloud", "destination": "/ghcr.io"},
             {"prefix": "cloudnative-pg/postgresql", "destination": "/ghcr.io"},
+            {"prefix": "external-secrets/external-secrets", "destination": "/ghcr.io"},
             {"prefix": "goauthentik/server", "destination": "/ghcr.io"},
             {"prefix": "grafana/grafana-operator", "destination": "/ghcr.io"},
             {"prefix": "home-operations/chaski", "destination": "/ghcr.io"},
@@ -59,8 +63,6 @@
             {"prefix": "jetstack/cert-manager-webhook", "destination": "/quay.io"},
             {"prefix": "jetstack/trust-manager", "destination": "/quay.io"},
             {"prefix": "jetstack/trust-pkg-debian-trixie", "destination": "/quay.io"},
-            {"prefix": "metallb/controller", "destination": "/quay.io"},
-            {"prefix": "metallb/speaker", "destination": "/quay.io"},
             {"prefix": "prometheus/blackbox-exporter", "destination": "/quay.io"},
             {"prefix": "prometheus/node-exporter", "destination": "/quay.io"},
             {"prefix": "prometheuscommunity/smartctl-exporter", "destination": "/quay.io"}
@@ -73,8 +75,7 @@
           "content": [
             {"prefix": "descheduler/descheduler", "destination": "/registry.k8s.io"},
             {"prefix": "external-dns/external-dns", "destination": "/registry.k8s.io"},
-            {"prefix": "kube-state-metrics/kube-state-metrics", "destination": "/registry.k8s.io"},
-            {"prefix": "sig-storage/snapshot-controller", "destination": "/registry.k8s.io"}
+            {"prefix": "kube-state-metrics/kube-state-metrics", "destination": "/registry.k8s.io"}
           ],
           "onDemand": true,
           "tlsVerify": true

@@ -3,6 +3,8 @@ kind: Kustomization
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:
+  - name: platform-applications
+    files: [boards/applications.json]
   - name: platform-nodes
     files: [boards/nodes.json]
   - name: platform-kubernetes
