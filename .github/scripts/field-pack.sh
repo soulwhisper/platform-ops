@@ -61,6 +61,17 @@ if grep -Eq '^kind: (IPAddressPool|L2Advertisement|Gateway|StorageClass|VolumeSn
   echo 'Core must not claim managed network or storage resources' >&2
   exit 1
 fi
+yq '.profiles = ["observability"]' kubernetes/site.example.yaml > "$WORK/site/site.yaml"
+just render --site "$WORK/site" > "$WORK/light.yaml"
+grep -Fq 'target_label: instance' "$WORK/light.yaml"
+printf 'baseURL: https://example.internal/v1\nmodel: sample\n' > "$WORK/site/inference.yaml"
+touch "$WORK/site/inference.token"
+chmod 644 "$WORK/site/inference.token"
+if just check-inference "$WORK/site" 2>"$WORK/token-error"; then exit 1; fi
+grep -Fq 'chmod 600' "$WORK/token-error"
+chmod 600 "$WORK/site/inference.token"
+if just check-inference "$WORK/site" 2>"$WORK/token-error"; then exit 1; fi
+grep -Fq 'Expected a single application token' "$WORK/token-error"
 just render edge > "$WORK/edge.yaml"
 if grep -q '^kind: HTTPRoute$' "$WORK/edge.yaml"; then
   echo 'The edge release must not depend on application namespaces' >&2

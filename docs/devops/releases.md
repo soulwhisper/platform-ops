@@ -11,7 +11,7 @@ even if all jobs are skipped. Cancelling the workflow stops the final job.
 
 | Check | Local command | Coverage |
 | --- | --- | --- |
-| Lint | `just lint` | YAML, profiles and Python compilation |
+| Lint | `just lint` | YAML syntax and style, Python compilation |
 | Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Verify chart digests, assemble dashboards, test target rejection, routes, backups and image inventory from the extracted ZIP. |
 | Public inputs | `python3 .github/scripts/check-public.py` | Render both Compose modes and check bind mounts, packaging paths and documentation links. |
 

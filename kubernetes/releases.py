@@ -225,9 +225,21 @@ def check_target(site, config, names):
     if 'multica-route' in names:
         edge = values['edge']
         if edge['mode'] == 'gateway':
-            get('gateways.gateway.networking.k8s.io', edge['gateway'], '-n', 'networking-system')
+            gateway = json.loads(get('gateways.gateway.networking.k8s.io', edge['gateway'],
+                                     '-n', 'networking-system', '-o', 'json'))
+            hostname = multica_hostname(values)
+            if not any(listener['name'] == edge['listener'] and listener['protocol'] == 'HTTPS'
+                       and listener['port'] == 443 and listener.get('hostname') in (None, hostname, '*.' + edge['domain'])
+                       for listener in gateway['spec']['listeners']):
+                sys.exit('Gateway lacks the selected HTTPS listener for Multica on port 443')
         else:
             get('ingressclass', edge['ingressClass'])
+            namespace = ['-n', 'servitor-apps']
+            if get('secret', edge['tlsSecret'], *namespace, '-o', 'jsonpath={.type}') != 'kubernetes.io/tls':
+                sys.exit('Expected a TLS Secret for Multica')
+            service = edge['annotations'].get(edge.get('entryServiceAnnotation'))
+            if not service or get('service', service, *namespace, '-o', 'jsonpath={.spec.type}') != 'LoadBalancer':
+                sys.exit('Bind Ingress to an existing LoadBalancer entry Service')
     storage = set()
     if 'postgres' in names:
         storage.add(values['postgres']['storageClass'])

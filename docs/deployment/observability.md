@@ -10,8 +10,10 @@ cluster access or administrative credentials. Scope all secrets below to
   tenant. Supply Secrets `app-metrics-reader` and `app-metrics-writer` with
   separate `token` keys. Trust the endpoints' CAs. Approve OTLP HTTP metrics
   sources with `platform-ops/metrics=approved` on both namespace and Pod.
-  Send cumulative HTTP duration histograms in seconds with status code only,
-  service name and instance ID. Do not include prompts, URLs or user IDs.
+  Send cumulative `http.server.request.duration` histograms (unit `s`) without
+  exemplars. The sole datapoint attribute must be `http.response.status_code`;
+  supply `service.name` and `service.instance.id` on the resource.
+  Do not include prompts, URLs or user IDs.
 - `observability-full` includes the above but uses local VictoriaMetrics and
   VictoriaLogs. Provide `relay-token` (`token`) and `relay-target` (`NOTIFICATION_URL`)
   for Alertmanager. Review storage and retention. Skip existing CRD owners.

@@ -10,7 +10,7 @@
 ## Design
 
 - [Boundaries](design/architecture.md) and [core](design/core.md)
-- [Shared services](design/shared-services.md) and [AI integration](design/stage-2.md)
+- [Shared services](design/shared-services.md) and [AI integration options](design/stage-2.md) (candidates, not shipped releases)
 - [Artifact ownership](design/artifacts.md) and [reference versions](../compatibility.yaml)
 
 ## DevOps

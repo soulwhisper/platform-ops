@@ -51,7 +51,7 @@ If enterprise identity is unavailable, use tested emergency access. Switch to
 an approved Authentik deployment only after verifying account mapping, roles,
 redirects and recovery; restore the original issuer and revoke temporary
 sessions on return. If external telemetry cannot meet retention requirements,
-size and validate [local observability](../design/shared-services.md) before
+size and validate [local observability](../deployment/observability.md) before
 redirecting collection. Restore the original destination and verify freshness
 without duplicate collection on return.
 

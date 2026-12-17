@@ -6,7 +6,8 @@
 | Private Forgejo Releases | Field operators retrieve the unchanged site ZIP, checksums and detached signature. Verify against an independently provisioned signer before extraction. |
 | Forgejo Container Registry | Internal application images by repository and approved digest. Replicate separately from Git and release attachments. |
 | Zot | Imported upstream OCI images for SKS. Pull-through is a connected staging convenience only. |
-| Hangar | One-shot transfer of compatible OCI artifacts, not a registry or model catalog. |
+| `packages.example.internal` | External host operators verify signed APT metadata and compare standalone package hashes against independently approved checksums. |
+| Hangar | One-shot OCI transfer, not a registry or catalog. Test model media types, large layers and end-to-end digest preservation before transferring models. |
 | Site and vendor custodians | Model artifacts, licenses and restricted vendor software stay outside the public pack. Model preparation belongs to `model-factory`; applications consume the model API. |
 
 Record the site revision, selected profiles, image paths, architectures and

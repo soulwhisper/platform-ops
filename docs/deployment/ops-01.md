@@ -34,7 +34,8 @@ where the site has delegated both addresses and the example zone.
    forwarding path. Allow only site clients; never expose these services to
    the Internet. Keep outbound Internet traffic denied at disconnected sites.
 2. Reserve Docker bridge ranges outside the LAN, VPN, routed EIC VLAN pool
-   and SKS Service networks. In particular avoid Docker allocating
+   and SKS Service networks. Confirm [actual site reservations](../design/networking.md)
+   with the SKS owner before choosing a pool. In particular avoid Docker allocating
    `172.19.0.0/16` over this LAN. On a new host, one possible Docker daemon
    `default-address-pools` value is `[{"base":"10.240.0.0/16","size":24}]`.
    Check for site conflicts first. Disable swap or use encrypted swap: this
@@ -124,7 +125,7 @@ ntpdate -q 172.19.162.100
 docker compose exec step-ca step ca health
 ```
 
-Expect `.11`, the alias to `ops-01` at `.11`, a selected `^*` time source and
+Expect `ops-01` to return `.11`, `git` to alias `ops-01`, a selected `^*` time source and
 CA health `ok`. Use `.100` for example site DNS and NTP.
 Before HTTPS checks, configure **ops-01 itself** to resolve `example.internal`
 through `.100`. With systemd-resolved, set `LAN` to the active LAN interface
@@ -144,7 +145,7 @@ bootstrap trust by accepting an unverified download.
 `prepare.sh` refuses existing service directories. It creates private inputs
 and state **only under `/opt/apps/<service>/`**, including all image-declared
 volume paths; the stack uses host binds, not Docker-managed volumes. No
-secret belongs in Compose, Git, the transfer directory or the cluster ZIP.
+secret belongs in Compose, Git, the transfer directory or the application ZIP.
 Move `/opt/apps/step-ca/recovery/` (encrypted root key and provisioner password)
 to offline custody, separately protecting a copy of the CA key password in
 `/opt/apps/step-ca/data/secrets/password`. Keep the intermediate online. If

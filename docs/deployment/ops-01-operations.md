@@ -6,8 +6,9 @@ for an imported Compose bundle.
 
 ## Publish the release and backups
 
-- Verify the approved GitHub release on connected staging. Build and sign
-  the [site bundle](../devops/bundle.md). Create a private `platform/platform-ops`
+- Verify the approved GitHub release and build the [site bundle](../devops/bundle.md)
+  on connected staging. Verify the approved ZIP and sign its checksum on the
+  trusted signing host. Keep signing keys off staging. Create a private `platform/platform-ops`
   repository in Forgejo. Push the reviewed branch and tags from a trusted clone.
   Attach the **unchanged** site ZIP and signed checksums to the matching
   release. Forgejo's `[attachment]`

@@ -4,13 +4,13 @@ kind: Policy
 metadata: {name: application-security}
 spec:
   rules:
-    - name: audit-privileged-containers
+    - name: audit-pod-security-baseline
       match:
         any:
           - resources: {kinds: [Pod]}
       validate:
         failureAction: Audit
-        message: Application containers must not run privileged.
+        message: Application Pods must meet the Pod Security Baseline standard.
         podSecurity: {level: baseline, version: latest}
 {{- end }}
 {{- if eq .Release.Name "application-backup" }}

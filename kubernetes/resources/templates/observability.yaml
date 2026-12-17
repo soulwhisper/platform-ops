@@ -43,6 +43,8 @@ data:
                 target: [{{ .Values.probe | quote }}]
               static_configs:
                 - targets: ['blackbox-exporter:9115']
+              relabel_configs:
+                - {source_labels: [__param_target], target_label: instance}
               metric_relabel_configs:
                 - {source_labels: [__name__], regex: 'probe_success|probe_duration_seconds', action: keep}
     processors:

@@ -61,13 +61,17 @@ just images "$site" > "$work/site-images.txt"
 
 Select the site's actual `workloadArchitectures` independently of the
 controller. For a single workload architecture pass just one flag; for mixed
-Linux pools pass both as below. Every included image must support every
+Linux pools pass both. The command below derives flags from the approved
+site. Every included image must support every
 selected architecture. Do not drop an architecture to work around missing
 platforms. Correct the images or scheduling scope and repeat the review.
 
 ```bash
-python3 "$bundle" collect "$public" "$payload" \
-  --workload-arch amd64 --workload-arch arm64 \
+arch_flags=()
+while IFS= read -r cpu; do
+  arch_flags+=(--workload-arch "$cpu")
+done < <(yq -r '.workloadArchitectures[]' "$site/site.yaml")
+python3 "$bundle" collect "$public" "$payload" "${arch_flags[@]}" \
   --extra-images "$work/site-images.txt"
 ```
 

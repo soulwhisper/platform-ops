@@ -3,6 +3,7 @@
 import argparse
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import ssl
@@ -15,19 +16,22 @@ import yaml
 def request(site, generate):
     config = yaml.safe_load((site / 'inference.yaml').read_text())
     if not isinstance(config, dict) or set(config) != {'baseURL', 'model'}:
-        raise ValueError('Expected only baseURL and model')
+        raise SystemExit('Expected only baseURL and model')
     base = config['baseURL']
     if not isinstance(base, str) or not re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::[0-9]+)?(?:/[a-zA-Z0-9_-]+)*/v1/?', base):
-        raise ValueError('Expected an HTTPS model endpoint ending in /v1 without credentials or query')
+        raise SystemExit('Expected an HTTPS model endpoint ending in /v1 without credentials or query')
     url = urlsplit(base)
     model = config['model']
     if not isinstance(model, str) or not model.strip():
-        raise ValueError('Expected an approved model alias')
+        raise SystemExit('Expected an approved model alias')
     ca = site / 'inference-ca.crt'
     context = ssl.create_default_context(cafile=ca if ca.is_file() else None)
-    key = (site / 'inference.token').read_text().strip()
+    with (site / 'inference.token').open() as token:
+        if os.fstat(token.fileno()).st_mode & 0o077:
+            raise SystemExit('Restrict inference.token to its owner (chmod 600)')
+        key = token.read().strip()
     if not re.fullmatch(r'[!-~]+', key):
-        raise ValueError('Expected a single application token')
+        raise SystemExit('Expected a single application token')
     # No redirects or implicit proxy: never forward the bearer token to a second host.
     conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=60, context=context)
     headers = {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'}
@@ -49,7 +53,7 @@ def request(site, generate):
     if generate:
         content = data['choices'][0]['message']['content']
         if not isinstance(content, str) or not content.strip():
-            raise ValueError('Empty assistant reply')
+            raise SystemExit('Empty assistant reply')
     elif not any(entry.get('id') == model for entry in data['data']):
         raise SystemExit('Approved model alias is not available to this application')
     print(f'{"Inference" if generate else "Model access"} verified in {time.monotonic() - started:.2f}s')

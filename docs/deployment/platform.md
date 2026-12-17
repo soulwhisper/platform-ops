@@ -17,6 +17,7 @@ umask 077
 export SITE=/srv/private/customer-apps
 mkdir -m 700 "$SITE"
 cp kubernetes/site.example.yaml "$SITE/site.yaml"
+read -rp 'Approved customer SKS kubeconfig path: ' APP_KUBECONFIG
 install -m 600 "$APP_KUBECONFIG" "$SITE/kubeconfig"
 ```
 
@@ -49,11 +50,16 @@ in the YAML. List overrides replace defaults.
 | `collaboration` | Separate PostgreSQL with pgvector, `servitor-apps/multica-secrets` with `JWT_SECRET`, `DATABASE_URL` and login credentials. Restrict allowed emails. Run the Runtime on a separate isolated worker. |
 | `recovery` | VolSync and a scheduled Restic snapshot of an existing `servitor-apps` PVC. Supply compatible snapshot/storage classes and repository Secret with `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and scoped destination credentials. Check last successful sync and rehearse recovery into a new claim. |
 
+For recovery set `values.application-backup.repository` to the Secret name
+(`application-restic` in `servitor-apps` in the example).
+
 For Multica include `core`, `collaboration` and the `edge` release. Set the
 HTTPS app URL to one label below `values.edge.domain`. In `gateway` mode name
 an existing Gateway in `networking-system` and its HTTPS listener. In `ingress`
-mode set `ingressClass`, `tlsSecret` and `annotations` from the LB owner,
-including the approved entry Service binding. Neither mode creates a VIP pool.
+mode set `ingressClass`, `tlsSecret` and `annotations` from the LB owner.
+Set `entryServiceAnnotation` to the annotation key whose value names the
+existing LoadBalancer Service in `servitor-apps`. Allow scoped reads of that
+Service and TLS Secret. Neither mode creates a VIP pool.
 Enable `external-dns` only for a delegated zone with unique TXT owner and
 `networking-system/external-dns` Secret (`tsig-secret`). Static DNS needs no controller.
 
