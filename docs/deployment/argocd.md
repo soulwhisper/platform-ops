@@ -115,13 +115,18 @@ just export "$SITE" "$EXPORT"
 Before `install`, supply a private, read-only bare **Git snapshot** at `SITE/approved.git`. The deployment host needs the system `git` executable but no repository credentials or network access to Git. A reviewer can create the snapshot from the trusted private checkout on the review host:
 
 ```sh
+set -eu
+umask 077
 git clone --bare --no-local "$REVIEWED_CHECKOUT" "$HANDOFF/approved.git"
 git --git-dir="$HANDOFF/approved.git" remote remove origin
 git --git-dir="$HANDOFF/approved.git" fsck --strict
-git --git-dir="$HANDOFF/approved.git" cat-file -t "$APPROVED_SHA"  # must print commit
+test "$(git --git-dir="$HANDOFF/approved.git" cat-file -t "$APPROVED_SHA")" = commit
+chmod -R a-w "$HANDOFF/approved.git"
 ```
 
-Transfer the credential-free snapshot as protected **private** review evidence, outside the public and site ZIPs. Verify its integrity and origin independently; do not use untrusted Git configurations, partial clones, alternates or replacement objects. Preserve the old snapshot separately for rollback. The selected `releases/NAME/` trees must each contain exactly the exported `resources.yaml` as a regular non-executable file. Keep LF line endings, use the same packaged renderer and disable clean filters or other transformations. Other releases may coexist in the repository.
+Transfer the credential-free snapshot as protected **private** review evidence, outside the public and site ZIPs. Preserve permissions and verify integrity and origin independently. `install` rejects write bits on any file or directory, symbolic or hard links, special files, shared Git directories and object alternates. Keep the parent directory protected against replacement throughout promotion. Do not use untrusted Git configurations, partial clones or replacement objects. Preserve the old snapshot separately for rollback.
+
+The selected `releases/NAME/` trees must each contain exactly the exported `resources.yaml` as a regular non-executable file. Keep LF line endings, use the same packaged renderer and disable clean filters or other transformations. Other releases may coexist in the repository.
 
 ```sh
 just preflight "$SITE"

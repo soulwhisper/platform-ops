@@ -103,27 +103,60 @@ class Migration(unittest.TestCase):
         with self.assertRaises(SystemExit):
             list(gitops._resources(release, [job], 'platform-operator'))
 
-    def test_review_snapshot_binds_every_selected_release_before_registration(self):
+    def review_snapshot(self):
         cfg = planner.normalize(site())['delivery']['argocd']
         releases = [{'name': name, 'namespace': 'servitor-apps'} for name in ('first', 'last')]
         objects = {release['name']: [{'kind': 'ConfigMap', 'apiVersion': 'v1',
                     'metadata': {'namespace': 'servitor-apps', 'name': release['name']}}] for release in releases}
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            repo = directory / 'approved.git'
-            subprocess.run(['git', 'init', '--bare', '--quiet', '--object-format=sha1', repo], check=True)
-            stream = bytearray(b'commit refs/heads/demo\ncommitter Fixture <review@example.invalid> 1700000000 +0000\ndata 3\napp\n')
-            for release in releases:
-                app, path = gitops._location(cfg, release)
-                content = gitops._export_bytes(release, objects[release['name']], app)
-                stream.extend(f'M 100644 inline {path}/resources.yaml\ndata {len(content)}\n'.encode() + content + b'\n')
-            subprocess.run(['git', '-C', repo, 'fast-import', '--quiet'], input=stream + b'\ndone\n', check=True)
-            cfg['revision'] = subprocess.check_output(['git', '-C', repo, 'rev-parse', 'demo'], text=True).strip()
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repo = directory / 'approved.git'
+        subprocess.run(['git', 'init', '--bare', '--quiet', '--object-format=sha1', '--initial-branch=demo', repo], check=True)
+        stream = bytearray(b'commit refs/heads/demo\ncommitter Fixture <review@example.invalid> 1700000000 +0000\ndata 3\napp\n')
+        for release in releases:
+            app, path = gitops._location(cfg, release)
+            content = gitops._export_bytes(release, objects[release['name']], app)
+            stream.extend(f'M 100644 inline {path}/resources.yaml\ndata {len(content)}\n'.encode() + content + b'\n')
+        subprocess.run(['git', '-C', repo, 'fast-import', '--quiet'], input=stream + b'\ndone\n', check=True)
+        cfg['revision'] = subprocess.check_output(['git', '-C', repo, 'rev-parse', 'demo'], text=True).strip()
+        subprocess.run(['chmod', '-R', 'a-w', repo], check=True)
+        return directory, cfg, releases, objects
+
+    def test_review_snapshot_binds_every_selected_release_before_registration(self):
+        directory, cfg, releases, objects = self.review_snapshot()
+        gitops._verify_export(directory, cfg, releases, objects)
+        objects['last'][0]['data'] = {'unexpected': 'edit'}
+        gitops._verify_export(directory, cfg, releases[:1], objects)
+        with self.assertRaisesRegex(SystemExit, 'last: .*not registering'):
             gitops._verify_export(directory, cfg, releases, objects)
-            objects['last'][0]['data'] = {'unexpected': 'edit'}
-            gitops._verify_export(directory, cfg, releases[:1], objects)
-            with self.assertRaisesRegex(SystemExit, 'last: .*not registering'):
+
+    def test_writable_snapshot_entries_prevent_promotion(self):
+        directory, cfg, releases, objects = self.review_snapshot()
+        repo = directory / 'approved.git'
+        for path, bit in [(repo, 0o200), (repo / 'objects', 0o020), (repo / 'config', 0o002)]:
+            mode = path.stat().st_mode
+            path.chmod(mode | bit)
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, 'read-only'):
                 gitops._verify_export(directory, cfg, releases, objects)
+            path.chmod(mode)
+
+    def test_read_only_snapshot_cannot_borrow_another_object_store(self):
+        directory, cfg, releases, objects = self.review_snapshot()
+        repo = directory / 'approved.git'
+        shared = directory / 'shared' / 'approved.git'
+        subprocess.run(['git', 'clone', '--quiet', '--bare', '--shared', repo, shared], check=True)
+        subprocess.run(['chmod', '-R', 'a-w', shared], check=True)
+        with self.assertRaisesRegex(SystemExit, 'alternates'):
+            gitops._verify_export(shared.parent, cfg, releases, objects)
+
+        repo.chmod(0o700)
+        store = repo / 'objects'
+        store.chmod(0o700)  # Moving a directory across parents updates its ".." entry.
+        outside = store.rename(directory / 'outside')
+        outside.chmod(0o500)
+        store.symlink_to(outside)
+        repo.chmod(0o500)
+        with self.assertRaisesRegex(SystemExit, 'links'):
+            gitops._verify_export(directory, cfg, releases, objects)
 
     def test_git_comparison_detects_omission_duplicate_and_type_change(self):
         desired = [{'data': {'enabled': 'true'}}, {'data': {'other': 1}}]

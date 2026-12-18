@@ -49,6 +49,8 @@ api wait --for=condition=Ready pod/smoke-git --timeout=3m
 revision=$(api exec smoke-git -- git -C /tmp/site.git rev-parse HEAD)
 api exec smoke-git -- git -C /tmp/site.git bundle create - --all > "$work/review.bundle"
 git clone --bare "$work/review.bundle" "$work/approved.git"
+git --git-dir="$work/approved.git" remote remove origin
+chmod -R a-w "$work/approved.git"
 api patch configmap argocd-tls-certs-cm --type merge -p "$(jq -n --rawfile ca "$work/argocd-ca.crt" '{data:{"smoke-git.argocd.svc":$ca}}')"
 api rollout restart deployment/argocd-repo-server
 api rollout status deployment/argocd-repo-server --timeout=2m

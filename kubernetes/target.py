@@ -195,7 +195,8 @@ def prerequisites(site, plan):
     for name in sorted(classes):
         get('storageclass', name)
     if 'alerts' in names and values.get('alerts', {}).get('collect', {}).get('postgres'):
-        get('configmap', 'platform-db-ca', 'monitoring-system')
+        if not get('configmap', 'platform-db-ca', 'monitoring-system', r'jsonpath={.data.ca\.crt}'):
+            raise ValueError('ConfigMap monitoring-system/platform-db-ca requires a nonempty data.ca.crt for PostgreSQL scraping')
     if 'application-backup' in names:
         backup = values['application-backup']
         get('volumesnapshotclasses.snapshot.storage.k8s.io', backup.get('snapshotClass') or storage['snapshotClass'])

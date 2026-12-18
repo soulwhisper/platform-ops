@@ -9,6 +9,7 @@ export PATH=$work/bin:$PATH
 mkdir "$work/bin"
 cleanup() {
   if [[ -s $KUBECONFIG ]]; then kind delete cluster --name "$name"; fi
+  if [[ -d $work/approved.git ]]; then chmod -R u+w "$work/approved.git"; fi
   rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -40,6 +41,27 @@ if [[ ${1:-admission} == gitops ]]; then
   bash .github/scripts/argocd-smoke.sh "$work" "$name" "$uid"
   exit
 fi
+# Exercise kubectl's dotted ConfigMap key lookup without installing the monitoring stack.
+kubectl create namespace monitoring-system
+kubectl -n monitoring-system create configmap platform-db-ca --from-literal=unrelated=present
+read -r -a runner <<<"$(just --evaluate python)"
+PYTHONPATH=kubernetes "${runner[@]}" - <<'PY'
+import json
+from unittest import TestCase
+from releases import example, plan, target
+
+site = example('full')
+selected, _ = plan(site, ['alerts'])
+root = target.get('configmap', 'kube-root-ca.crt', 'default', r'jsonpath={.data.ca\.crt}')
+for value in (None, '', '   ', root):
+    target.kubectl('-n', 'monitoring-system', 'patch', 'configmap', 'platform-db-ca', '--type=merge',
+                   '-p', json.dumps({'data': {'ca.crt': value}}))
+    if value == root:
+        target.prerequisites(site, selected)
+    else:
+        with TestCase().assertRaisesRegex(ValueError, r'platform-db-ca.*ca\.crt'):
+            target.prerequisites(site, selected)
+PY
 just preflight "$work" application-quota
 just manual "$work" application-quota
 kubectl get resourcequota application-resources -n servitor-apps -o json | jq -e '.spec.hard.pods == "40"'

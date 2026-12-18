@@ -30,7 +30,7 @@ just inventory "$SITE" > "$SITE/inventory.json"
 
 Check providers, release names and order, namespaces, versions, images, dependencies, ownership and changes to persistent resources. With no site, `just render` and `just images` exercise catalog examples, **not** the minimal plan. A `NO_CHANGES` plan is a stop point, not an uninstall.
 
-The examples without selectors cover the **whole plan**. For a stage, append the same profile or release names to `plan`, `render`, `images`, `preflight`, `export` (after its output path), `install` or `manual`, `status` and static `accept`. For example, use `just plan "$SITE" policy` and `just render --site "$SITE" policy` for a selected policy profile. Check prerequisites outside the selection separately. `validate` and `inventory` always cover the site.
+Omit selectors for the **whole site**. For a stage, append the same profile or release names to `validate`, `plan`, `render`, `images`, `inventory`, `preflight`, `export` (after its output path), `install` or `manual`, `status` and static `accept`. For example, `just validate "$SITE" policy` and `just inventory "$SITE" policy` cover only the selected policy releases. A scoped inventory omits the separate Argo CD and test tool groups. Use `just inventory "$SITE"` without selectors to prepare a complete site bundle. Check prerequisites outside the selection separately.
 
 ## Preflight and promotion
 

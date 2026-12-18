@@ -329,12 +329,29 @@ def _export_bytes(release, objects, app):
                          Dumper=getattr(yaml, 'CSafeDumper', yaml.SafeDumper), allow_unicode=True)
 
 
+def _check_snapshot(path):
+    # Check mode bits even for privileged runners. Do not follow links or skip
+    # unreadable subtrees: the objects must belong to this handoff alone.
+    info = path.lstat()
+    directory = stat.S_ISDIR(info.st_mode)
+    if not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+        sys.exit(f'Git snapshot must not contain links or special files: {path}')
+    if info.st_mode & 0o222:
+        sys.exit(f'Git snapshot must be read-only: {path}')
+    if directory:
+        for child in path.iterdir():
+            _check_snapshot(child)
+
+
 def _verify_export(directory, cfg, releases, manifests):
     """Check every selected tree before granting access or registering even the first app."""
     revision = cfg['revision']
     snapshot = directory / 'approved.git'
-    if not snapshot.is_dir() or snapshot.is_symlink():
+    if snapshot.is_symlink() or not snapshot.is_dir():
         sys.exit('Supply the reviewed bare Git snapshot at SITE/approved.git before promotion')
+    _check_snapshot(snapshot)
+    if any((snapshot / name).exists() for name in ('commondir', 'objects/info/alternates', 'objects/info/http-alternates')):
+        sys.exit('Git snapshot must be self-contained: no shared common directory or alternates')
 
     def git(*args):
         # Only local Git objects. Do not follow replace refs, fetch missing
@@ -343,6 +360,8 @@ def _verify_export(directory, cfg, releases, manifests):
                'GIT_ALLOW_PROTOCOL': '', 'GIT_NO_REPLACE_OBJECTS': '1', 'GIT_NO_LAZY_FETCH': '1'}
         return subprocess.check_output(['git', '--git-dir', snapshot, *args], env=env, timeout=60)
 
+    if git('rev-parse', '--is-bare-repository').strip() != b'true':
+        sys.exit('Supply a bare Git snapshot at SITE/approved.git')
     if git('cat-file', '-t', revision).strip() != b'commit':
         sys.exit('The approved Git object must be a commit')
     paths = [_location(cfg, release)[1] for release in releases]

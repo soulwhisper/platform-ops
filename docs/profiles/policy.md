@@ -34,7 +34,7 @@ The [shipped CEL policy](../../kubernetes/policies/application-security.yaml) ch
 - `resources`: CPU and memory requests **and** limits on regular and init containers. Admission defaulting may supply some fields.
 - `ownership`: the Pod label `platform-ops/tenant` must equal the assigned tenant. Set it on workload Pod templates. A label is not authentication or a substitute for tenant-specific RBAC.
 
-Use `just plan "$SITE" policy`, `just render --site "$SITE" policy` and `just preflight "$SITE" policy`. Follow [deployment](../deployment/platform.md) for the same scope, controller before bindings. For an [offline](../deployment/air-gapped.md) install include the pinned chart and all plan images, including the legacy-policy check Job. Include the [test tools](test.md) for local fixtures. No registry lookup is needed for these CEL rules.
+Use `just plan "$SITE" policy`, `just render --site "$SITE" policy` and `just preflight "$SITE" policy`. Follow [deployment](../deployment/platform.md) for the same scope, controller before bindings. For an [offline](../deployment/air-gapped.md) **managed** installation, include the pinned Kyverno chart and all images from `just inventory "$SITE" policy`. This includes the `kyverno-cli` image for the chart's `kyverno-check-legacy-policies` Job. An `existing` provider installs neither the controller nor its hooks. Include the [test tools](test.md) for local fixtures. No registry lookup is needed for these CEL rules.
 
 ## Verify and promote
 

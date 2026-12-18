@@ -6,7 +6,7 @@ There is no mandatory `core` installation. These checks apply to both delivery e
 
 | Gate | Evidence to collect |
 | --- | --- |
-| Identity and ownership | The approved workload API, context, namespace UID and version match. Each selected object has one writer. Compare with the pre-change inventory: reject unapproved additions or changes to controllers, CRDs, privileged grants or ownership by this rollout. Unrelated site-owned resources stay under their existing owners. An empty plan creates and deletes nothing. |
+| Identity and ownership | The approved workload API, context, namespace UID and version match. Each selected object has one writer. Compare with the pre-change inventory and reject unapproved additions, changes or removals affecting controllers, CRDs, admission webhooks (`MutatingWebhookConfiguration` and `ValidatingWebhookConfiguration`), privileged grants or ownership. Unrelated site-owned resources stay under their existing owners. An empty plan creates and deletes nothing. |
 | Delivery | The deployed revision and images match the approved plan. Check sync and health or Helm release status, rollout readiness and unresolved events. For disconnected operation prove fresh pulls and startup without public egress on each eligible architecture. |
 | Entry and isolation | Correct DNS, certificate chain, route conditions, HTTPS response and expected denial from an unrelated tenant. Check [network details](networking.md). |
 | Access | A permitted identity can use the intended function, an unauthorized one cannot, scoped credentials rotate successfully and independent emergency access works. |

@@ -138,7 +138,8 @@ Use only the selected delivery engine:
   trust and credentials independently. Run `run just export "$site" "$site/export"`
   into a new directory, review and commit the exported files to the approved
   private Git root, then pin `delivery.argocd.revision` to that full commit SHA.
-  Transfer the verified bare snapshot for that commit into `$site/approved.git`.
+  Transfer the [read-only bare snapshot](argocd.md#publish-and-promote) for that
+  commit into `$site/approved.git`, preserving permissions and verifying its origin.
   The runner checks all selected release trees locally before registration.
   Run `run just preflight "$site"` and review the result before
   `run just install "$site"`. Review and promote in dependency order; do not

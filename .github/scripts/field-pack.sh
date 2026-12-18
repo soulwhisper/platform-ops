@@ -79,8 +79,10 @@ for preset in minimal manual enterprise self-hosted; do
 done
 just render > "$WORK/all.yaml"
 just fixtures "$WORK/all.yaml"
-yq -o=json 'select(.kind == "Job")' "$WORK/all.yaml" | jq -se '
-  any(.[] | .spec.template.spec.containers[]; .args[0] == "check-legacy-policies" and (.image | contains("kyverno-cli")))'
+yq -o=json 'select(.kind == "Job")' "$WORK/all.yaml" | jq -se --slurpfile catalog profiles.json '
+  any(.[] | .spec.template.spec.containers[];
+      .args[0] == "check-legacy-policies" and (.image | contains("kyverno-cli")) and
+      (.image as $image | $catalog[0].policy | index($image) != null))'
 yq -o=json 'select(.kind == "VMSingle" or .kind == "StatefulSet" or .kind == "PersistentVolumeClaim")' "$WORK/all.yaml" |
   jq -se 'any(.[]; .kind == "VMSingle" and .spec.storage.storageClassName == "enterprise-rwo")
     and any(.[]; (.metadata.name | startswith("victoria-logs")) and
