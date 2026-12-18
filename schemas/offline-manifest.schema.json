@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Platform offline manifest v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version", "public_release", "public_sha256", "public_files_sha256",
+    "controller_arch", "workload_arches", "mode", "requested", "profiles",
+    "inventory", "extra_images", "images", "tools", "indexes", "oci"
+  ],
+  "properties": {
+    "version": {"const": 2},
+    "public_release": {"type": "string", "pattern": "^platform-ops-v[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "public_sha256": {"$ref": "#/definitions/sha256"},
+    "public_files_sha256": {"$ref": "#/definitions/sha256"},
+    "controller_arch": {"$ref": "#/definitions/arch"},
+    "workload_arches": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"$ref": "#/definitions/arch"}
+    },
+    "mode": {"enum": ["standard", "full", "minimal", "selected"]},
+    "requested": {"$ref": "#/definitions/profiles"},
+    "profiles": {"$ref": "#/definitions/profiles"},
+    "inventory": {
+      "type": ["object", "null"],
+      "propertyNames": {"$ref": "#/definitions/profile"},
+      "additionalProperties": {"$ref": "#/definitions/references"}
+    },
+    "extra_images": {"$ref": "#/definitions/references"},
+    "images": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/definitions/reference"},
+      "additionalProperties": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+    },
+    "tools": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"pattern": "^offline/(tools/[a-zA-Z0-9][a-zA-Z0-9_.-]*|wheels/[a-zA-Z0-9_.+-]+\\.whl)$"},
+      "additionalProperties": {"$ref": "#/definitions/sha256"}
+    },
+    "indexes": {
+      "type": "object",
+      "propertyNames": {"pattern": "^offline/profiles/[a-z][a-z0-9]*(-[a-z0-9]+)*\\.json$"},
+      "additionalProperties": {"$ref": "#/definitions/sha256"}
+    },
+    "oci": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "offline/images/oci-layout": {"$ref": "#/definitions/sha256"},
+        "offline/images/index.json": {"$ref": "#/definitions/sha256"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"enum": ["standard", "full"]}}},
+      "then": {"properties": {"profiles": {"contains": {"const": "argocd"}}}}
+    },
+    {
+      "if": {"properties": {"mode": {"enum": ["minimal", "full"]}}},
+      "then": {"properties": {"requested": {"maxItems": 0}}}
+    },
+    {
+      "if": {"properties": {"mode": {"const": "selected"}}},
+      "then": {"properties": {"requested": {"minItems": 1}, "profiles": {"minItems": 1}}}
+    },
+    {
+      "if": {"properties": {"images": {"minProperties": 1}}},
+      "then": {"properties": {"oci": {"minProperties": 2}}},
+      "else": {"properties": {"oci": {"maxProperties": 0}}}
+    }
+  ],
+  "definitions": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "arch": {"enum": ["amd64", "arm64"]},
+    "profile": {"type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"},
+    "profiles": {
+      "type": "array", "uniqueItems": true,
+      "items": {"$ref": "#/definitions/profile"}
+    },
+    "reference": {"type": "string", "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}(@sha256:[0-9a-f]{64})?|@sha256:[0-9a-f]{64})$"},
+    "references": {
+      "type": "array", "uniqueItems": true,
+      "items": {"$ref": "#/definitions/reference"}
+    }
+  }
+}

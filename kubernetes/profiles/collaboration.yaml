@@ -1,0 +1,13 @@
+---
+multica:
+  namespace: servitor-apps
+  site: true
+  values:
+    postgres: {external: {enabled: true}}
+    ingress: {enabled: false}
+    backend:
+      config: {allowSignup: false, doNotTrack: '1', vcsIntegrationEnabled: false}
+multica-route:
+  namespace: servitor-apps
+  chart: resources
+  needs: [multica]

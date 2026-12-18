@@ -1,29 +1,29 @@
-# SmartX application platform
+# Architecture and ownership
 
-Deploy only to the **existing user-facing SKS VM workload cluster**. The
-operator pins the API server, context, `networking-system` namespace UID
-and Kubernetes version in private site configuration. No other cluster is
-a deployment target.
+`platform-ops` delivers applications and shared services **to an existing Kubernetes cluster**. The cluster may be managed, commercial or self-operated. The platform needs infrastructure interfaces, not administrative access to the systems behind them.
 
-| Owner | Responsibility | Handoff to applications |
+```mermaid
+flowchart TD
+    Site[Private site declaration] --> Plan[Plan selected releases]
+    Catalog[Public profiles and pinned artifacts] --> Plan
+    Plan --> Export[Reviewed manifests in private Git]
+    Export --> Argo[Argo CD]
+    Plan --> Manual[Manual Helmfile]
+    Argo -->|one owner per resource| Workloads[Applications and selected services]
+    Manual -->|alternative owner| Workloads
+    Workloads --> Cluster[Kubernetes, network and storage]
+    Workloads --> Services[Existing and external service interfaces]
+    Workloads -->|optional HTTPS| Models[Independent model API]
+```
+
+| Owner | Responsible for | Not supplied by that layer |
 | --- | --- | --- |
-| SmartX infrastructure operators | CloudTower, SMTX OS/ELF, SKS lifecycle, capacity, node replacement and infrastructure recovery | Supported cluster, scoped access, availability and recovery evidence |
-| Network and storage operators | Everoute EIC, IPAM, DFW, LB and adapter; ELF CSI and snapshots | [Routed connectivity and entry point](networking.md), existing classes and quotas |
-| Site operations | DNS, NTP, PKI, Vault, artifact distribution and independent S3 | [External services](../deployment/ops-01.md), trust roots and secret references |
-| Application operators | [Core integration](core.md), [shared services](shared-services.md), workload configuration, acceptance and data recovery | Versioned releases and service contracts |
-| Sunmao AI service owner | Standalone AI platform, including its own Kubernetes, compute and inference | Authorized HTTPS model API only; [decision catalog](stage-2.md) |
+| Infrastructure team | Supported Kubernetes API, nodes, scheduling capacity, network and isolation, CSI, address allocation, failure domains, cluster recovery | Application-level data recovery or a working application route |
+| Site team | DNS, time, root trust, artifact distribution, bootstrap access and independent backup destinations | Site credentials in a release or Git export |
+| Platform operator | [Delivery engine](gitops.md), selected controllers, bindings, staged changes and acceptance | Implicit ownership of preinstalled APIs, CRDs or other tenants |
+| Service providers | [Contracted interfaces](contracts.md), availability, rotation, support and recovery evidence | Permission to change a consumer's configuration |
+| Application team | Release choice, URLs, authorization, migrations, telemetry, runtime isolation and end-to-end checks | Access to inference hosts or accelerator management |
 
-By default the user-facing SKS cluster does not see the standalone Sunmao
-backend. This is an access boundary, not a claim about its Kubernetes
-distribution or topology. Installation requires no Sunmao access or discovery.
-An optional model API check is a separate operation. Never obtain the
-backend kubeconfig, use SSH to access the backend, inspect or configure its
-components, install drivers, or reuse its internal services. This boundary
-applies to deployment, diagnostics and recovery.
+The public release contains reusable definitions and examples. Keep infrastructure automation, site inputs, approvals and restore records private. Keep credentials in their issuing systems. `model-factory` is an independent model-engineering project, not a deployment dependency.
 
-Field changes are manual: verify the [signed release](artifacts.md) from
-private Forgejo, review the site-specific plan and apply approved profiles.
-No Git reconciliation or internal dependency updater changes the site.
-Purchased options remain cold until separately approved; see the
-[fallback runbook](../runbooks/fallback.md). A vendor alternative is not an
-independent disaster recovery copy.
+Choose a [preset and providers](profiles.md), then a delivery method. Changing clusters requires a new handoff; changing a provider requires a [migration](../runbooks/provider-migration.md). Neither action is an upgrade of the other. See [enterprise alternatives](enterprise-alternatives.md) for what a product can replace and what operators must retain.

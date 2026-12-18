@@ -1,0 +1,142 @@
+---
+# rules.yaml is the exported PrometheusRule/platform-health spec, not a second copy.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: application-and-model
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="site-probe"}'
+        values: '0x5 1 _x6 1'
+      - series: 'probe_success{job="model-probe"}'
+        values: '1x5 0x5 _x6 1'
+      - series: 'probe_duration_seconds{job="model-probe"}'
+        values: '3x18'
+      # Exactly 14 days after the default evaluation epoch (2000-01-01 UTC).
+      - series: 'probe_ssl_earliest_cert_expiry{job="site-probe"}'
+        values: '947894400x6'
+    alert_rule_test:
+      - {groupname: platform-health, alertname: SiteProbeFailed, eval_time: 4m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: SiteProbeFailed
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {job: site-probe, owner: application-operations, severity: warning}
+            exp_annotations: {summary: 'Application HTTPS check failed. See docs/deployment/observability.md#probe-response.'}
+      - {groupname: platform-health, alertname: SiteProbeFailed, eval_time: 6m, exp_alerts: []}
+      - {groupname: platform-health, alertname: SiteProbeMissing, eval_time: 10m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: SiteProbeMissing
+        eval_time: 12m
+        exp_alerts:
+          - exp_labels: {job: site-probe, owner: application-operations, severity: warning}
+            exp_annotations: {summary: 'No application probe samples for five minutes. See docs/deployment/observability.md#probe-response.'}
+      - {groupname: platform-health, alertname: SiteProbeMissing, eval_time: 13m, exp_alerts: []}
+      - {groupname: platform-health, alertname: SiteCertificateExpiring, eval_time: 5m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: SiteCertificateExpiring
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {job: site-probe, owner: platform-operations, severity: warning}
+            exp_annotations: {summary: 'The HTTPS certificate chain expires within 14 days. See docs/deployment/observability.md#probe-response.'}
+      - groupname: platform-health
+        alertname: ModelProbeSlow
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {job: model-probe, owner: application-operations, severity: warning}
+            exp_annotations: {summary: 'Model health endpoint latency exceeds two seconds. See docs/deployment/observability.md#model-response.'}
+      - {groupname: platform-health, alertname: ModelProbeSlow, eval_time: 6m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: ModelProbeFailed
+        eval_time: 11m
+        exp_alerts:
+          - exp_labels: {job: model-probe, owner: application-operations, severity: warning}
+            exp_annotations: {summary: 'Model health endpoint failed. See docs/deployment/observability.md#model-response.'}
+      - groupname: platform-health
+        alertname: ModelProbeMissing
+        eval_time: 17m
+        exp_alerts:
+          - exp_labels: {job: model-probe, owner: application-operations, severity: warning}
+            exp_annotations: {summary: 'No model probe samples. See docs/deployment/observability.md#model-response.'}
+      - {groupname: platform-health, alertname: ModelProbeMissing, eval_time: 18m, exp_alerts: []}
+  - name: delivery-and-reconciliation
+    interval: 1m
+    input_series:
+      - series: 'argocd_app_info{project="platform-services",name="database",health_status="Degraded",sync_status="OutOfSync"}'
+        values: '1x30'
+      - series: 'argocd_app_info{project="other",name="external",health_status="Missing",sync_status="OutOfSync"}'
+        values: '1x30'
+      - series: 'argocd_app_sync_total{project="platform-services",name="database",phase="Failed"}'
+        values: '0 0 1x8'
+      - series: 'argocd_app_sync_total{project="platform",name="preview",phase="Failed",dry_run="true"}'
+        values: '0 0 1x8'
+      - series: 'otelcol_exporter_send_failed_metric_points_total{job="application-collector"}'
+        values: '0 0 10x8'
+    alert_rule_test:
+      - {groupname: platform-health, alertname: ArgoAppDrift, eval_time: 29m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: ArgoAppDrift
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: {project: platform-services, name: database, owner: platform-operations, severity: warning}
+            exp_annotations: {summary: 'Application out of sync for 30 minutes. See docs/deployment/observability.md#delivery-response.'}
+      - groupname: platform-health
+        alertname: ArgoAppDegraded
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {project: platform-services, name: database, owner: platform-operations, severity: warning}
+            exp_annotations: {summary: 'Application health degraded. See docs/deployment/observability.md#delivery-response.'}
+      - groupname: platform-health
+        alertname: ArgoSyncFailed
+        eval_time: 3m
+        exp_alerts:
+          - exp_labels: {project: platform-services, name: database, owner: platform-operations, severity: warning}
+            exp_annotations: {summary: 'Application sync failed. See docs/deployment/observability.md#delivery-response.'}
+      - {groupname: platform-health, alertname: ArgoSyncFailed, eval_time: 10m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: TelemetryDeliveryFailed
+        eval_time: 3m
+        exp_alerts:
+          - exp_labels: {owner: platform-operations, severity: warning}
+            exp_annotations: {summary: 'Metric delivery failures recorded. See docs/deployment/observability.md#telemetry-response.'}
+      - {groupname: platform-health, alertname: TelemetryDeliveryFailed, eval_time: 10m, exp_alerts: []}
+  - name: recovery-and-missing-signals
+    interval: 1m
+    input_series:
+      # Exactly 26 hours before the epoch; stale only on the next evaluation.
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="database-system",pod="platform-db-1"}'
+        values: '946591200 946591200 946684800'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="database-system",pod="unrelated-1"}'
+        values: '946684800x18'
+      - series: 'volsync_volume_out_of_sync{role="source",obj_namespace="servitor-apps",obj_name="application-files"}'
+        values: '1x5 0'
+      - series: 'argocd_app_info{project="other",name="external",health_status="Healthy"}'
+        values: '1x18'
+    alert_rule_test:
+      - {groupname: platform-health, alertname: BackupStale, eval_time: 0m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: BackupStale
+        eval_time: 1m
+        exp_alerts:
+          - exp_labels: {owner: data-operations, severity: critical}
+            exp_annotations: {summary: 'No available PostgreSQL backup within 26 hours. See docs/deployment/observability.md#recovery-response.'}
+      - {groupname: platform-health, alertname: BackupStale, eval_time: 2m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: BackupMetricsMissing
+        eval_time: 18m
+        exp_alerts:
+          - exp_labels: {namespace: database-system, owner: data-operations, severity: warning}
+            exp_annotations: {summary: 'No PostgreSQL backup timestamps. See docs/deployment/observability.md#recovery-response.'}
+      - groupname: platform-health
+        alertname: VolumeOutOfSync
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {owner: data-operations, severity: warning}
+            exp_annotations: {summary: 'Application file replication fell behind. See docs/deployment/observability.md#recovery-response.'}
+      - {groupname: platform-health, alertname: VolumeOutOfSync, eval_time: 6m, exp_alerts: []}
+      - groupname: platform-health
+        alertname: ArgoMetricsMissing
+        eval_time: 11m
+        exp_alerts:
+          - exp_labels: {owner: platform-operations, severity: warning}
+            exp_annotations: {summary: 'No Application status samples. See docs/deployment/observability.md#delivery-response.'}

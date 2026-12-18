@@ -1,7 +1,13 @@
 {{- if eq .Release.Name "observability" }}
 {{- $https := `^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$` }}
-{{- if not (regexMatch $https (required "Set an authorized application HTTPS probe" .Values.probe)) }}
-{{- fail "probe must use HTTPS without credentials, query parameters or fragments" }}
+{{- $probes := dict "site-probe" (required "Set an authorized application HTTPS probe" .Values.probe) }}
+{{- with .Values.modelProbe }}
+{{- $_ := set $probes "model-probe" . }}
+{{- end }}
+{{- range $url := $probes }}
+{{- if not (regexMatch $https $url) }}
+{{- fail "Probes must use HTTPS without credentials, query parameters or fragments" }}
+{{- end }}
 {{- end }}
 {{- if not .Values.full }}
 {{- range $url := list .Values.metricsQuery .Values.metricsWrite }}
@@ -35,18 +41,26 @@ data:
       prometheus:
         config:
           scrape_configs:
-            - job_name: site-probe
+            {{- range $job, $url := $probes }}
+            - job_name: {{ $job }}
               scrape_interval: 30s
               metrics_path: /probe
               params:
                 module: [http_2xx]
-                target: [{{ .Values.probe | quote }}]
+                target: [{{ $url | quote }}]
               static_configs:
                 - targets: ['blackbox-exporter:9115']
-              relabel_configs:
-                - {source_labels: [__param_target], target_label: instance}
+                  labels: {instance: {{ $job }}}
               metric_relabel_configs:
-                - {source_labels: [__name__], regex: 'probe_success|probe_duration_seconds', action: keep}
+                - {source_labels: [__name__], regex: 'probe_success|probe_duration_seconds|probe_ssl_earliest_cert_expiry', action: keep}
+            {{- end }}
+            {{- if .Values.full }}
+            - job_name: application-collector
+              scrape_interval: 30s
+              static_configs: [{targets: ['127.0.0.1:8888']}]
+              metric_relabel_configs:
+                - {source_labels: [__name__], regex: 'otelcol_exporter_(send_failed|enqueue_failed)_metric_points(_total)?', action: keep}
+            {{- end }}
     processors:
       memory_limiter: {check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20}
       batch: {}
@@ -77,6 +91,12 @@ data:
           {{- end }}
     service:
       extensions: [health_check]
+      telemetry:
+        metrics:
+          readers:
+            - pull:
+                exporter:
+                  prometheus: {host: '127.0.0.1', port: 8888, without_type_suffix: false}
       pipelines:
         metrics/application:
           receivers: [otlp]
@@ -140,55 +160,5 @@ spec:
     type: victoriametrics-logs-datasource
     access: proxy
     url: http://victoria-logs:9428
-{{- end }}
----
-apiVersion: grafana.integreatly.org/v1beta1
-kind: GrafanaFolder
-metadata: {name: baseline}
-spec:
-  title: Platform baseline
-  instanceSelector: {matchLabels: {instance: platform}}
----
-{{ .Files.Get "boards.yaml" | required "Build dashboard ConfigMaps first" }}
-{{ range $name := list "applications" "nodes" "kubernetes" "network" "storage" "postgres" }}
----
-apiVersion: grafana.integreatly.org/v1beta1
-kind: GrafanaDashboard
-metadata: {name: platform-{{ $name }}}
-spec:
-  instanceSelector: {matchLabels: {instance: platform}}
-  folderRef: baseline
-  configMapRef: {name: platform-{{ $name }}, key: {{ $name }}.json}
-{{ end }}
-{{- if .Values.full }}
-{{- if .Values.database }}
----
-apiVersion: monitoring.coreos.com/v1
-kind: PodMonitor
-metadata: {name: cnpg}
-spec:
-  namespaceSelector: {matchNames: [database-system]}
-  selector: {matchLabels: {cnpg.io/cluster: platform-db}}
-  podMetricsEndpoints: [{port: metrics}]
-{{- end }}
----
-apiVersion: monitoring.coreos.com/v1
-kind: PrometheusRule
-metadata: {name: platform-health}
-spec:
-  groups:
-    - name: platform-health
-      rules:
-        - alert: SiteProbeFailed
-          expr: probe_success{job="site-probe"} == 0
-          for: 5m
-          labels: {owner: application-operations, severity: warning}
-          annotations:
-            summary: 'Application HTTPS check failed. See docs/deployment/observability.md#probe-response.'
-        - alert: SiteProbeMissing
-          expr: absent_over_time(probe_success{job="site-probe"}[5m])
-          labels: {owner: application-operations, severity: warning}
-          annotations:
-            summary: 'No application probe samples for five minutes. See docs/deployment/observability.md#probe-response.'
 {{- end }}
 {{- end }}

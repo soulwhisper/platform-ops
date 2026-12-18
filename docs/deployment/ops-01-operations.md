@@ -1,6 +1,7 @@
-# Operate ops-01
+# Operate the standalone ops-01 example
 
-Complete [bootstrap](ops-01.md) first. Run commands from `examples/ops-01`
+Complete [bootstrap](ops-01.md) first. This is an optional external host, not
+a deployment target or a prerequisite for Argo CD. Run commands from `examples/ops-01`
 in a private root shell with the same environment, including `COMPOSE_FILE`
 for an imported Compose bundle.
 
@@ -19,13 +20,19 @@ for an imported Compose bundle.
   re-test the site limit before publication.
   Use separate scoped package tokens for OCI pushes and pulls at
   `git.example.internal/platform/`. Git mirroring does not copy release
-  attachments or container packages. Do not automate cluster updates from
-  the internal mirror. No internal Renovate runs; field updates are manual.
+  attachments or container packages. Do not reconcile workloads from
+  this mirror or run Renovate against internal repositories.
+- For [Argo CD delivery](argocd.md), use a **separate private Git repository**
+  for approved exports. Give the repo server read-only access and the verified
+  CA chain. Restrict pushes and reviews, retain promoted commits and back up
+  this repository too. Verify access from the controller network without
+  depending on in-cluster SSO. A release attachment is not a Git revision.
 - Copy approved public-to-the-LAN files under `/opt/apps/packages/public/`.
   Do not publish private field bundles here. Directories must be traversable and
   files readable by nginx workers. Check a download against its approved
   digest. nginx does not create or sign an APT repository.
-- Import the full workload inventory before relying on disconnected pulls.
+- Import the [selected workload inventory](air-gapped.md), including bootstrap
+  and hook images, before relying on disconnected pulls.
   Only the Zot `publisher` account can write; pipe its generated password
   from `/opt/apps/zot/publisher-password` to `docker login` using
   `--password-stdin` and use a protected temporary Docker config. For a

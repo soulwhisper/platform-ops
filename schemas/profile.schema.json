@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Release catalog for one capability",
+  "type": "object", "minProperties": 1,
+  "propertyNames": {"$ref": "#/definitions/name"},
+  "additionalProperties": {
+    "type": "object", "required": ["namespace"], "additionalProperties": false,
+    "properties": {
+      "namespace": {"$ref": "#/definitions/name"}, "chart": {"enum": ["resources", "gateway-api"]},
+      "binding": {"type": "boolean"}, "site": {"type": "boolean"}, "optional": {"type": "boolean"},
+      "modes": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["full", "light", "forward"]}},
+      "needs": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/definitions/name"}},
+      "when": {"type": "object", "additionalProperties": {"type": "object"}},
+      "values": {"type": "object"}, "writePath": {"type": "string", "pattern": "^/[a-z0-9/]+$"},
+      "images": {"type": "array", "items": {"type": "string"}}
+    }
+  },
+  "definitions": {"name": {"type": "string", "maxLength": 53, "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$"}}
+}

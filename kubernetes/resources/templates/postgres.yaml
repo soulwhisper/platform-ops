@@ -1,12 +1,24 @@
 {{- if eq .Release.Name "postgres" }}
+{{- if not (regexMatch `^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$` (required "Set an external S3 HTTPS origin" .Values.endpoint)) }}
+{{- fail "The backup endpoint must be an HTTPS origin without credentials" }}
+{{- end }}
+{{- if not (regexMatch `^s3://[a-z0-9][a-z0-9.-]+/[A-Za-z0-9_-][A-Za-z0-9_./-]*$` (required "Set a dedicated S3 backup prefix" .Values.backupPath)) }}
+{{- fail "Use s3://bucket/prefix for backupPath" }}
+{{- end }}
+{{- if and (hasKey .Values "pgvector") (not (kindIs "bool" .Values.pgvector)) }}
+{{- fail "pgvector must be a boolean" }}
+{{- end }}
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata: {name: site-backups}
 spec:
   retentionPolicy: {{ default "30d" .Values.retentionPolicy | quote }}
   configuration:
-    destinationPath: {{ required "Set external backup path" .Values.backupPath | quote }}
-    endpointURL: {{ required "Set external backup endpoint" .Values.endpoint | quote }}
+    destinationPath: {{ .Values.backupPath | quote }}
+    endpointURL: {{ .Values.endpoint | quote }}
+    {{- with .Values.endpointCA }}
+    endpointCA: {name: {{ . | quote }}, key: ca.crt}
+    {{- end }}
     s3Credentials:
       accessKeyId: {name: backup-s3, key: accessKeyId}
       secretAccessKey: {name: backup-s3, key: secretAccessKey}
@@ -19,13 +31,20 @@ spec:
   imageName: {{ required "Specify the PostgreSQL image" .Values.imageName | quote }}
   instances: {{ required "Specify PostgreSQL instances" .Values.instances }}
   storage:
-    size: {{ required "Specify database size" .Values.size }}
-    storageClass: {{ required "Specify enterprise CSI class" .Values.storageClass }}
+    size: {{ required "Specify database size" .Values.size | quote }}
+    storageClass: {{ required "Specify a database storage class" .Values.storageClass | quote }}
+  postgresql:
+    pg_hba: ['hostnossl all all all reject']
+  monitoring:
+    tls: {enabled: true}
   bootstrap:
     initdb:
       database: {{ required "Specify initial database" .Values.database | quote }}
       owner: {{ .Values.database | quote }}
       secret: {name: db-owner}
+      {{- if .Values.pgvector }}
+      postInitApplicationSQL: ['CREATE EXTENSION IF NOT EXISTS vector']
+      {{- end }}
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true

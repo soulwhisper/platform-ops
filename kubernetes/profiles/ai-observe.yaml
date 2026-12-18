@@ -1,0 +1,58 @@
+---
+# Only the application. Shared stores are commissioned independently, never chart dependencies.
+langfuse:
+  namespace: monitoring-system
+  site: true
+  values:
+    langfuse:
+      salt: {secretKeyRef: {name: langfuse-client, key: salt}}
+      encryptionKey: {secretKeyRef: {name: langfuse-client, key: encryption-key}}
+      nextauth:
+        secret: {secretKeyRef: {name: langfuse-client, key: nextauth-secret}}
+      features: {telemetryEnabled: false, signUpDisabled: true}
+      gateway: {enabled: false}
+      extraVolumes:
+        - name: trust
+          secret: {secretName: langfuse-trust}
+      extraVolumeMounts:
+        - {name: trust, mountPath: /etc/platform-ca, readOnly: true}
+      additionalEnv:
+        - {name: NODE_EXTRA_CA_CERTS, value: /etc/platform-ca/ca.crt}
+        - {name: SSL_CERT_FILE, value: /etc/platform-ca/ca.crt}
+      web:
+        pod:
+          additionalEnv:
+            - name: LANGFUSE_INIT_ORG_ID
+              valueFrom: {secretKeyRef: {name: langfuse-bootstrap, key: org-id, optional: true}}
+            - name: LANGFUSE_INIT_USER_EMAIL
+              valueFrom: {secretKeyRef: {name: langfuse-bootstrap, key: email, optional: true}}
+            - name: LANGFUSE_INIT_USER_PASSWORD
+              valueFrom: {secretKeyRef: {name: langfuse-bootstrap, key: password, optional: true}}
+    postgresql:
+      deploy: false
+      port: 5432
+      args: sslmode=require&sslaccept=strict&sslcert=/etc/platform-ca/ca.crt
+      auth:
+        username: langfuse
+        database: langfuse
+        existingSecret: langfuse-client
+        secretKeys: {userPasswordKey: postgres-password}
+    redis:
+      deploy: false
+      port: 6379
+      tls: {enabled: true, caPath: /etc/platform-ca/ca.crt}
+      auth: {existingSecret: langfuse-client, existingSecretPasswordKey: redis-password}
+    clickhouse:
+      deploy: false
+      cluster: {enabled: false}
+      database: langfuse
+      httpPort: 8443
+      nativePort: 9440
+      migration: {ssl: true}
+      auth: {username: langfuse, existingSecret: langfuse-client, existingSecretKey: clickhouse-password}
+    s3:
+      deploy: false
+      accessKeyId: {secretKeyRef: {name: langfuse-client, key: s3-access-key-id}}
+      secretAccessKey: {secretKeyRef: {name: langfuse-client, key: s3-secret-access-key}}
+      mediaUpload: {enabled: false, maxContentLength: '1000000000'}
+      batchExport: {enabled: false}

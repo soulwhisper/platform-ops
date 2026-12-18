@@ -1,0 +1,114 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: host-pid
+  labels: {platform-ops/tenant: platform}
+spec:
+  hostPID: true
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      resources:
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged-init
+  labels: {platform-ops/tenant: platform}
+spec:
+  initContainers:
+    - name: init
+      image: registry.example.internal/platform/init:1.0
+      securityContext: {privileged: true}
+      resources: &resources
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      resources: *resources
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unsafe-probe
+  labels: {platform-ops/tenant: platform}
+spec:
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      readinessProbe:
+        httpGet: {host: outside.example.internal, port: 80}
+      resources:
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: registry-prefix-confusion
+  labels: {platform-ops/tenant: platform}
+spec:
+  containers:
+    - name: app
+      image: registry.example.internal.invalid/platform/app:1.0
+      resources:
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unapproved-ephemeral
+  labels: {platform-ops/tenant: platform}
+spec:
+  ephemeralContainers:
+    - name: debug
+      image: outside.example.internal/debug:1.0
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      resources:
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: missing-request
+  labels: {platform-ops/tenant: platform}
+spec:
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      resources:
+        requests: {cpu: 100m}
+        limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-tenant
+  labels: {platform-ops/tenant: other}
+spec:
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      resources:
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: missing-labels
+spec:
+  containers:
+    - name: app
+      image: registry.example.internal/platform/app:1.0
+      resources:
+        requests: {cpu: 100m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 128Mi}

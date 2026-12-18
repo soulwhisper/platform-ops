@@ -1,27 +1,81 @@
 ---
-# Copy outside the checkout. The application platform team supplies these pins.
-target: customer-sks
-server: https://sks.example.internal:6443
-context: customer-apps
-namespaceUID: replace-from-customer-networking-system
-kubeVersion: '1.37.0'
-workloadArchitectures: [amd64]
-profiles: [core]
-enable: []
-# Omit controllers already owned by the customer platform team.
-skip: []
-externalTelemetry: https://ingest.example.internal
-values:
-  edge:
-    roots: site-roots
+# Full example for connected staging. Start a private site from examples/<preset>/ instead.
+apiVersion: platform-ops/v1
+preset: self-hosted
+target:
+  server: https://api.example.internal:6443
+  context: platform
+  identityNamespace: platform-system
+  namespaceUID: '00000000-0000-4000-8000-000000000001'
+  kubeVersion: '1.37.4'
+  architectures: [amd64]
+delivery:
+  engine: argocd
+  argocd:
+    provider: managed
+    namespace: argocd
+    project: platform
+    repository: https://git.example.internal/platform/manifests.git
+    server: https://argocd.example.internal
+    ha: false
+profiles:
+  observe: {provider: managed, mode: full}
+  ai-observe: {provider: managed}
+applications:
+  collaboration: {enabled: true}
+  model-access: {enabled: true}
+contracts:
+  routing:
     domain: apps.example.internal
     mode: gateway
     gateway: applications
+    namespace: networking-system
     listener: https
+    tlsSecret: wildcard-apps
+  storage: {storageClass: enterprise-rwo, snapshotClass: enterprise-snapshots}
+  database: {secretRef: multica-secrets}
+  identity: {issuer: https://sso.apps.example.internal}
+  telemetry: {metrics: https://ingest.example.internal, logs: https://logs.example.internal}
+  registry: {server: https://registry.example.internal}
+enable:
+  - gateway-api
+  - external-dns
+  - cert-manager
+  - trust-manager
+  - trust-bundle
+  - application-certificate
+  - reloader
+  - plugin-barman-cloud
+  - postgres
+  - valkey
+  - clickhouse
+  - victoria-logs-collector
+values:
+  application-audit: {registry: registry.example.internal, tenant: platform}
+  application-network:
+    ingress:
+      - from:
+          - podSelector: {}
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: networking-system}}
+  secret-bindings:
+    server: https://vault.example.internal
+    role: platform-apps
+    remoteKey: apps/platform
+    target: application-credentials
+    keys: [username, password]
+  identity-config:
+    argocd: argocd.example.internal
+    grafana: grafana.apps.example.internal
+    langfuse: langfuse.apps.example.internal
+  trust-bundle: {roots: site-roots}
+  application-certificate:
+    issuer: site-issuer
+    dnsNames: [multica.apps.example.internal]
+    secretName: multica-tls
   external-dns:
     provider: {name: rfc2136}
     domainFilters: [apps.example.internal]
-    txtOwnerId: customer-apps
+    txtOwnerId: platform-apps
     extraArgs:
       rfc2136-host: dns.example.internal
       rfc2136-zone: apps.example.internal
@@ -32,28 +86,31 @@ values:
         valueFrom: {secretKeyRef: {name: external-dns, key: tsig-secret}}
   application-backup:
     sourcePVC: application-uploads
-    storageClass: enterprise-csi
-    snapshotClass: enterprise-snapshots
     repository: application-restic
     schedule: '30 1 * * *'
   postgres:
     imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie
-    storageClass: enterprise-csi
     database: authentik
     size: 20Gi
     instances: 3
     retentionPolicy: 30d
     schedule: '0 0 2 * * *'
-    backupPath: s3://backup-example/customer-apps/authentik
+    backupPath: s3://backup-example/platform/authentik
     endpoint: https://s3.example.internal
+  valkey: {size: 10Gi}
+  clickhouse: {size: 20Gi}
   observability:
-    grafanaImage: git.example.internal/platform/grafana-with-logs:13.4.0
+    grafanaImage: registry.example.internal/platform/grafana-with-logs:13.4.0
     probe: https://multica.apps.example.internal/health
+    modelProbe: https://inference.example.internal/ready
     metricsQuery: https://metrics.example.internal
     metricsWrite: https://ingest.example.internal/api/v1/write
+  alerts:
+    signals: {argo: true, certificate: true, telemetry: true, recovery: true, model: true}
+    collect: {argo: true, postgres: true}
   victoria-metrics-agent:
     config:
-      global: {external_labels: {cluster: sks-example}}
+      global: {external_labels: {cluster: platform}}
       scrape_configs:
         - job_name: application
           scheme: https
@@ -79,4 +136,3 @@ values:
         localUploadBaseUrl: https://multica.apps.example.internal
         googleRedirectUri: https://multica.apps.example.internal/auth/callback
         allowedEmails: ops@example.internal
-      uploads: {persistence: {storageClass: enterprise-csi}}

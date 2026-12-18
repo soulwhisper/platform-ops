@@ -1,0 +1,38 @@
+---
+apiVersion: platform-ops/v1
+preset: enterprise
+target:
+  server: https://api.example.internal:6443
+  context: platform
+  identityNamespace: platform-system
+  namespaceUID: '00000000-0000-4000-8000-000000000001'
+  kubeVersion: '1.37.4'
+  architectures: [amd64, arm64]
+delivery:
+  argocd:
+    provider: existing
+    repository: https://git.example.internal/platform/manifests.git
+    server: https://argocd.example.internal
+    # Supply revision only after committing and approving the export.
+applications:
+  collaboration: {enabled: true}
+  model-access: {enabled: true}
+contracts:
+  routing:
+    mode: gateway
+    namespace: enterprise-network
+    gateway: shared
+    listener: apps-https
+    domain: apps.example.internal
+  storage: {storageClass: enterprise-rwo}
+  database: {secretRef: multica-secrets}
+  identity: {issuer: https://login.example.internal/realms/apps}
+values:
+  multica:
+    backend:
+      config:
+        appUrl: https://multica.apps.example.internal
+        frontendOrigin: https://multica.apps.example.internal
+        localUploadBaseUrl: https://multica.apps.example.internal
+        googleRedirectUri: https://multica.apps.example.internal/auth/callback
+        allowedEmails: ops@example.internal

@@ -1,0 +1,23 @@
+---
+# Install upstream APIs only when the site explicitly delegates them.
+gateway-api:
+  namespace: networking-system
+  optional: true
+  chart: gateway-api
+kgateway-crds: {namespace: networking-system}
+kgateway:
+  namespace: networking-system
+  needs: [kgateway-crds]
+  images: [cr.kgateway.dev/kgateway-dev/envoy-wrapper:v2.5.2]
+gateway-entry:
+  namespace: networking-system
+  chart: resources
+  binding: true
+  needs: [kgateway]
+external-dns:
+  namespace: networking-system
+  site: true
+  optional: true
+  values:
+    policy: upsert-only
+    sources: [gateway-httproute]

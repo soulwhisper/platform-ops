@@ -1,55 +1,32 @@
-# CI and releases
+# CI and public releases
 
-## Required pull request check
+The public release is an input to site delivery. Publishing a field pack does not select a site, write a registry, approve a private Git revision or change a cluster.
 
-Select **`Infra Checks - Success`** in the branch protection rule for `main`.
-The `Infra-checks` workflow runs only when pull requests are opened,
-updated with commits or reopened. There is no push or merge queue trigger.
-Its final job lists every dependency and fails only if at least
-one reports `failure`. Jobs skipped by path filters do not block the check,
-even if all jobs are skipped. Cancelling the workflow stops the final job.
+## Review a change
 
-| Check | Local command | Coverage |
-| --- | --- | --- |
-| Lint | `just lint` | YAML syntax and style, Python compilation |
-| Field pack | `bash .github/scripts/field-pack.sh v0.0.0` | Verify chart digests, assemble dashboards, test target rejection, routes, backups and image inventory from the extracted ZIP. |
-| Public inputs | `python3 .github/scripts/check-public.py` | Render both Compose modes and check bind mounts, packaging paths and documentation links. |
+Keep **`Infra Checks - Success`** as the required pull request check on `main`. In the `Infra-checks` workflow, include each required job directly in the summary job's `needs`. Inspect the results for the exact head revision; a skipped or cancelled check is not evidence of coverage.
 
-Run these from a checkout with the [controller tools](../deployment/platform.md).
-The packaging script also uses GNU coreutils, Python 3, curl and Mike Farah's
-`yq` v4. Add each new CI job directly to `success.needs` so the summary
-includes it. Keep the final check name stable.
+From a connected checkout with the pinned `.mise.toml` tools, Python 3, Docker Compose, GNU coreutils, curl and Mike Farah's `yq` v4:
 
-## GitHub App access
+| Command | Purpose |
+| --- | --- |
+| `just lint` | Check repository configuration and Python sources. |
+| `just check` | Exercise site contracts, provider migration, ownership and offline integrity failures. |
+| `bash .github/scripts/isolated.sh admission` | On an authorized Linux amd64 CI runner with Docker, create a disposable Kubernetes 1.37 cluster, exercise Helmfile and admission, then remove it. Never supply site access. |
+| `bash .github/scripts/isolated.sh gitops` | Exercise the managed Argo CD bootstrap and scoped sync against a disposable HTTPS Git fixture, including rejection of an unapproved change. |
+| `python3 .github/scripts/check-public.py` | Check public inputs, documentation links and both standalone Compose modes. |
+| `just charts` | Prepare pinned chart archives and dashboard assets. |
+| `just render` and `just images` | Inspect catalog examples and rendered image references, not a particular site's deployment. |
+| `bash .github/scripts/field-pack.sh v0.0.0` | Exercise public packaging and the extracted release. Use a disposable version for local checks. |
+| `bash .github/scripts/site-pack.sh dist/platform-ops-v0.0.0.zip` | Exercise a minimal signed bundle with disposable trust, both architecture declarations and the offline launcher. No registry writes. |
 
-Install the GitHub App on this repository with **Contents: read and write**
-and configure the Actions secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`.
-Only manual dispatch from `main` mints the release token, after package checks.
-PR jobs require no App credentials. Push, merge and tag events do not publish.
-Review [Renovate proposals](renovate.md) in public testing only.
+Review the [compatibility record](../../compatibility.yaml), schemas, role definitions, dependencies, defaults, hooks, CRDs, images and [offline inputs](bundle.md) together. Update `.github/field-pack.files` for added or removed public inputs. Keep real site files, generated private exports, credentials and licensed materials out of the archive.
 
-## Chart and dashboard changes
+For dashboard changes, edit the JSON sources under `kubernetes/dashboards/source`. Keep stable UIDs, generator entries, profile references and the archive list aligned. Package required plugins before disconnection. Keep site-specific dashboards private.
 
-Review [chart pins](../../kubernetes/charts.lock.yaml) independently of
-`home-ops`. Hash the exact chart archive, not the OCI manifest. Review
-changed chart defaults, CRD schemas and images, then run `just charts`,
-`just render` and `just images`. Check resource names and ports
-against dependent URLs. Use release packages, not Flux source references.
-Do not import home-specific network devices, address pools or credentials.
+## Publish after approval
 
-Edit the original JSON in `kubernetes/dashboards/source`. Vendir stages this
-local directory and Kustomize builds stable ConfigMaps. The release Git
-revision pins the local sources. When adding a board update the generator,
-dashboard references and archive allowlist together. Keep private boards
-in site configuration.
-
-## Publish a field pack
-
-After merging, select **Actions → Release field pack → Run
-workflow** on `main` and enter a new `vMAJOR.MINOR.PATCH` tag. The workflow
-publishes the verified archive, checksum and GitHub-generated release notes
-for that commit. A release does not deploy or upgrade servers.
-
-Update `.github/field-pack.files` when adding public inputs. Never include a
-site inventory, kubeconfig, CA keys or unpublished designs. The GitHub ZIP
-is the input to the [internal offline build](bundle.md), not its output.
+1. Configure the release GitHub App with **Contents: read and write** on this repository. Store `APP_CLIENT_ID` and `APP_PRIVATE_KEY` in Actions secrets. Pull requests must not need these credentials.
+2. After the approved change lands, confirm the intended `main` revision. Choose **Actions → Release field pack → Run workflow** on `main` and supply a new `vMAJOR.MINOR.PATCH` tag. Do not reuse an existing release tag.
+3. Verify that the published tag identifies the intended commit and that the ZIP and checksum match the reviewed release. Retain the provenance and digest. A checksum from the same download location is not independent authentication.
+4. On trusted staging, select the required roles and build the [private site bundle](bundle.md). Rehearse [offline installation](../deployment/air-gapped.md) and [rollback](../runbooks/upgrade-rollback.md) before site promotion. The public release and the approved private deployment commit are different revisions.

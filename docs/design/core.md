@@ -1,42 +1,17 @@
-# Core integration
+# Common acceptance criteria
 
-[Deploy](../deployment/platform.md) application resources on the existing SKS
-workload cluster. Reuse SKS DNS, metrics, CNI, CSI, snapshot services and
-Everoute LB. Core installs no CNI, CSI, MetalLB or kgateway. Do not take over
-vendor resources. Check ownership of each cluster-scoped CRD, webhook, class
-and controller before selecting application operators.
-
-- Scope secret access, certificate issuance, trust distribution and reloads
-  to approved applications. Distribute public CA certificates, not signing keys.
-  Initial host and registry trust must exist before the first image pull.
-- Reference the [site entry point](networking.md) and existing StorageClass by
-  name. ELF CSI is for VM nodes on the same ELF cluster with ReadWriteOnce
-  (RWO) volumes. Request an approved file service for shared filesystem writes;
-  neither ELF RWO nor ZBS iSCSI provides filesystem RWX.
-- Confirm quotas, volume attachment limits, reclaim policy and snapshot class
-  compatibility. A same-array snapshot is not an independent backup.
+There is no mandatory `core` installation. These checks apply to both delivery engines and to external providers. Scope them to what the site actually consumes. Record target, revision, capability, owner, timestamp, expected result, observed result and a protected evidence reference. Do not attach raw secrets, unredacted manifests or user data.
 
 ## Acceptance
 
-Use existing evidence for production checks. Obtain separate authorization for
-active probes, test writes, restores and fault exercises in an isolated scope.
+| Gate | Evidence to collect |
+| --- | --- |
+| Identity and ownership | The approved workload API, context, namespace UID and version match. Each selected object has one writer. No unplanned controller, CRD or privileged grant appears. An empty plan creates and deletes nothing. |
+| Delivery | The deployed revision and images match the approved plan. Check sync and health or Helm release status, rollout readiness and unresolved events. For disconnected operation prove fresh pulls and startup without public egress on each eligible architecture. |
+| Entry and isolation | Correct DNS, certificate chain, route conditions, HTTPS response and expected denial from an unrelated tenant. Check [network details](networking.md). |
+| Access | A permitted identity can use the intended function, an unauthorized one cannot, scoped credentials rotate successfully and independent emergency access works. |
+| Application | Validate a real user path, not just a ready Pod. For collaboration include sign-in, an isolated task and permitted attachment retrieval. For model use, qualify the [API separately](ai-services.md). |
+| Data | Check storage attachment, remount, expansion and snapshots where promised. Restore an independent copy to a fresh destination and compare application contents, data age and elapsed time with the agreed limits. |
+| Telemetry | Check a fresh signal at the destination, correct labels, no duplicate delivery and evidence of notification and resolution. |
 
-1. Match cluster identity and permissions to the approved target. Verify DNS,
-   uncached image pulls, cross-node Service access and DFW isolation.
-2. Check that only opted-in applications consume the intended secrets and
-   trust chain, and that rotation reaches clients without affecting SKS.
-3. Check Gateway `Programmed` and HTTPRoute `Accepted` and `ResolvedRefs` for
-   the intended parent, or the named Ingress class and assigned address.
-   Verify HTTPS, hostname and backend response through the VIP.
-4. Provision, write and remount an RWO volume. Test expansion and snapshot
-   restore where claimed. Restore an independent copy to a new volume and
-   compare contents, data age and elapsed time against recovery objectives.
-5. Test selected [shared services](shared-services.md) with public egress
-   blocked. Record failures separately from skipped or unverified capabilities.
-
-## Grafana and dashboard sources
-
-Keep versioned dashboard JSON and stable UIDs. Stage plugins and dashboard
-assets before disconnection. Store production boards and permissions in
-private site configuration; UI edits to managed boards can be overwritten.
-See [observability deployment](../deployment/observability.md).
+Use [deployment status and acceptance](../deployment/platform.md) as inputs, not a substitute for these outcomes. In production prefer existing read-only evidence. Test writes, new pulls, synthetic requests, restores and failure injection require separate authorization and isolation. An external test pipeline must supply equivalent results. Mark missing evidence **unverified** and distinguish failed, skipped and inapplicable checks. Stop on an unmet required gate; use the [fallback decision guide](../runbooks/fallback.md).

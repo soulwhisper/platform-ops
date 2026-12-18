@@ -1,18 +1,3 @@
-{{- if eq .Release.Name "application-audit" }}
-apiVersion: kyverno.io/v1
-kind: Policy
-metadata: {name: application-security}
-spec:
-  rules:
-    - name: audit-pod-security-baseline
-      match:
-        any:
-          - resources: {kinds: [Pod]}
-      validate:
-        failureAction: Audit
-        message: Application Pods must meet the Pod Security Baseline standard.
-        podSecurity: {level: baseline, version: latest}
-{{- end }}
 {{- if eq .Release.Name "application-backup" }}
 apiVersion: volsync.backube/v1alpha1
 kind: ReplicationSource

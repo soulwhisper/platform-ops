@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Private platform site",
+  "type": "object", "additionalProperties": false,
+  "required": ["apiVersion", "target"],
+  "properties": {
+    "apiVersion": {"const": "platform-ops/v1"},
+    "preset": {"enum": ["minimal", "enterprise", "self-hosted"]},
+    "useExampleLab": {"type": "boolean"},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["server", "context", "identityNamespace", "namespaceUID", "kubeVersion", "architectures"],
+      "properties": {
+        "server": {"$ref": "#/definitions/origin"},
+        "context": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_@./:-]*$"},
+        "identityNamespace": {"$ref": "#/definitions/label"},
+        "namespaceUID": {"type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+        "kubeVersion": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
+        "architectures": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["amd64", "arm64"]}}
+      }
+    },
+    "delivery": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "engine": {"enum": ["argocd", "manual"]},
+        "argocd": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "provider": {"enum": ["managed", "existing"]},
+            "namespace": {"$ref": "#/definitions/label"},
+            "project": {"allOf": [{"$ref": "#/definitions/label"}, {"maxLength": 50}]},
+            "repository": {"type": "string", "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._/-]+$"},
+            "revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+            "server": {"$ref": "#/definitions/origin"},
+            "ha": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "profiles": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "gateway": {"$ref": "#/definitions/profile"}, "policy": {"$ref": "#/definitions/profile"},
+        "secret": {"$ref": "#/definitions/profile"}, "identity": {"$ref": "#/definitions/profile"},
+        "database": {"$ref": "#/definitions/profile"}, "recovery": {"$ref": "#/definitions/profile"},
+        "ai-observe": {"$ref": "#/definitions/profile"}, "test": {"$ref": "#/definitions/profile"},
+        "observe": {
+          "type": "object", "additionalProperties": false, "required": ["provider"],
+          "properties": {"provider": {"$ref": "#/definitions/provider"}, "mode": {"enum": ["full", "light", "forward"]}}
+        }
+      }
+    },
+    "applications": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"collaboration": {"$ref": "#/definitions/toggle"}, "model-access": {"$ref": "#/definitions/toggle"}}
+    },
+    "contracts": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "routing": {
+          "type": "object", "additionalProperties": false, "required": ["mode", "domain"],
+          "properties": {
+            "mode": {"enum": ["gateway", "ingress"]}, "domain": {"$ref": "#/definitions/dns"},
+            "namespace": {"$ref": "#/definitions/label"}, "gateway": {"$ref": "#/definitions/label"},
+            "listener": {"$ref": "#/definitions/label"}, "gatewayClass": {"$ref": "#/definitions/label"},
+            "ingressClass": {"$ref": "#/definitions/label"}, "tlsSecret": {"$ref": "#/definitions/label"},
+            "entryServiceAnnotation": {"type": "string", "minLength": 1},
+            "annotations": {"type": "object", "additionalProperties": {"type": "string"}}
+          },
+          "oneOf": [
+            {"properties": {"mode": {"const": "gateway"}}, "required": ["namespace", "gateway", "listener"]},
+            {"properties": {"mode": {"const": "ingress"}}, "required": ["ingressClass", "tlsSecret"]}
+          ]
+        },
+        "database": {"$ref": "#/definitions/secret"},
+        "storage": {"type": "object", "additionalProperties": false, "properties": {"storageClass": {"$ref": "#/definitions/dns"}, "snapshotClass": {"$ref": "#/definitions/dns"}}},
+        "telemetry": {"type": "object", "additionalProperties": false, "properties": {"metrics": {"$ref": "#/definitions/origin"}, "logs": {"$ref": "#/definitions/origin"}}},
+        "identity": {"type": "object", "additionalProperties": false, "required": ["issuer"], "properties": {"issuer": {"$ref": "#/definitions/https"}}},
+        "registry": {"type": "object", "additionalProperties": false, "required": ["server"], "properties": {"server": {"$ref": "#/definitions/origin"}, "pullSecret": {"$ref": "#/definitions/label"}}},
+        "objectStorage": {"type": "object", "additionalProperties": false, "required": ["endpoint", "secretRef"], "properties": {"endpoint": {"$ref": "#/definitions/origin"}, "secretRef": {"$ref": "#/definitions/label"}}}
+      }
+    },
+    "enable": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/definitions/label"}},
+    "values": {"type": "object", "propertyNames": {"$ref": "#/definitions/label"}, "additionalProperties": {"type": "object"}}
+  },
+  "definitions": {
+    "origin": {"type": "string", "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?$"},
+    "https": {"type": "string", "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9._/-]*)?$"},
+    "label": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
+    "dns": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$"},
+    "provider": {"enum": ["managed", "existing", "external"]},
+    "profile": {"type": "object", "additionalProperties": false, "required": ["provider"], "properties": {"provider": {"$ref": "#/definitions/provider"}}},
+    "toggle": {"type": "object", "additionalProperties": false, "required": ["enabled"], "properties": {"enabled": {"type": "boolean"}}},
+    "secret": {"type": "object", "additionalProperties": false, "required": ["secretRef"], "properties": {"secretRef": {"$ref": "#/definitions/label"}}}
+  }
+}

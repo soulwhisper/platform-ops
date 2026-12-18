@@ -1,0 +1,25 @@
+---
+# Layer on values.yaml; require at least three schedulable hosts.
+global:
+  affinity:
+    podAntiAffinity: hard
+server:
+  replicas: 2
+  pdb:
+    enabled: true
+    minAvailable: 1
+repoServer:
+  replicas: 2
+  pdb:
+    enabled: true
+    minAvailable: 1
+# Controller replicas shard clusters, not applications of a single cluster.
+controller:
+  replicas: 1
+redis-ha:
+  enabled: true
+  replicas: 3
+  hardAntiAffinity: true
+  haproxy:
+    replicas: 3
+    hardAntiAffinity: true

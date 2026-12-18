@@ -1,0 +1,20 @@
+{{- if eq .Release.Name "dashboards" }}
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata: {name: baseline}
+spec:
+  title: Platform baseline
+  instanceSelector: {matchLabels: {instance: platform}}
+---
+{{ .Files.Get "boards.yaml" | required "Build dashboard ConfigMaps first" }}
+{{ range $name := list "applications" "nodes" "kubernetes" "network" "storage" "postgres" }}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata: {name: platform-{{ $name }}}
+spec:
+  instanceSelector: {matchLabels: {instance: platform}}
+  folderRef: baseline
+  configMapRef: {name: platform-{{ $name }}, key: {{ $name }}.json}
+{{ end }}
+{{- end }}

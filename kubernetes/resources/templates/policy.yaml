@@ -1,0 +1,71 @@
+{{- if eq .Release.Name "application-audit" }}
+{{- $policy := required "Missing application security policy" .Values.policy }}
+{{- $registry := required "Set the approved registry host[:port]" .Values.registry }}
+{{- $tenant := required "Set the application tenant label" .Values.tenant }}
+{{- if or (not (regexMatch `^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?(:[0-9]+)?$` $registry)) (not (or (contains "." $registry) (contains ":" $registry) (eq $registry "localhost"))) }}
+{{- fail "Registry must be a fully qualified host or host:port, without scheme or repository" }}
+{{- end }}
+{{- if not (regexMatch `^[a-zA-Z0-9]([-a-zA-Z0-9_.]{0,61}[a-zA-Z0-9])?$` $tenant) }}
+{{- fail "Invalid Kubernetes tenant label" }}
+{{- end }}
+{{- range $var := $policy.spec.variables }}
+{{- if eq $var.name "registry" }}{{- $_ := set $var "expression" (toJson $registry) }}{{- end }}
+{{- if eq $var.name "tenant" }}{{- $_ := set $var "expression" (toJson $tenant) }}{{- end }}
+{{- end }}
+{{- $_ := set $policy.metadata "namespace" .Release.Namespace }}
+{{- toYaml $policy }}
+{{- with .Values.enforce }}
+{{- $selected := . }}
+{{- $checks := list }}
+{{- range $check := $policy.spec.validations }}
+{{- if has (trimPrefix "variables." $check.expression) $selected }}
+{{- $checks = append $checks $check }}
+{{- end }}
+{{- end }}
+{{- if ne (len $checks) (len $selected) }}{{- fail "Choose unique checks: workload, images, resources, ownership" }}{{- end }}
+{{- $_ := set $policy.metadata "name" "application-enforce" }}
+{{- $_ := set $policy.spec "validations" $checks }}
+{{- $_ := set $policy.spec "validationActions" (list "Deny") }}
+{{- $_ := set $policy.spec "failurePolicy" "Fail" }}
+---
+{{ toYaml $policy }}
+{{- end }}
+{{- end }}
+{{- if eq .Release.Name "application-network" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: application-boundary
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    {{- if hasKey .Values "egress" }}
+    - Egress
+    {{- end }}
+  ingress: {{ .Values.ingress | toJson }}
+  {{- if hasKey .Values "egress" }}
+  egress: {{ .Values.egress | toJson }}
+  {{- end }}
+{{- end }}
+{{- if eq .Release.Name "application-quota" }}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: application-resources
+  namespace: {{ .Release.Namespace }}
+spec:
+  hard: {{ .Values.hard | toJson }}
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: application-defaults
+  namespace: {{ .Release.Namespace }}
+spec:
+  limits:
+    - type: Container
+      default: {{ .Values.defaultLimit | toJson }}
+      defaultRequest: {{ .Values.defaultRequest | toJson }}
+{{- end }}

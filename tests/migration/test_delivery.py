@@ -1,0 +1,108 @@
+"""Prevent silent adoption on provider, target, or delivery-engine changes."""
+
+from copy import deepcopy
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kubernetes'))
+import gitops
+import planner
+import target
+
+
+def site():
+    return planner.load(planner.ROOT.parent / 'examples/enterprise/site.example.yaml')
+
+
+class Migration(unittest.TestCase):
+    def test_legacy_target_or_floating_revision_cannot_be_promoted(self):
+        for fields in ({'target': 'legacy'}, {'skip': ['kyverno']}, {'profiles': ['core']},
+                       {'delivery': {'argocd': {'revision': 'main'}}},
+                       {'delivery': {'engine': 'manual', 'argocd': {'provider': 'managed'}}},
+                       {'profiles': {'observe': {'provider': 'existing', 'mode': 'forward'}}}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                planner.normalize({**site(), **fields})
+
+    def test_no_implicit_adoption_between_helm_and_argocd(self):
+        argo = planner.normalize(site())
+        manual = planner.normalize({**site(), 'delivery': {'engine': 'manual'}})
+        release = planner.plan(argo)[0]['releases'][0]
+        tracking = {'argocd.argoproj.io/tracking-id': 'platform-multica:apps/Deployment:servitor-apps/multica'}
+        helm = {'meta.helm.sh/release-name': 'multica', 'meta.helm.sh/release-namespace': 'servitor-apps'}
+        meta = {'name': 'multica', 'labels': {'app.kubernetes.io/managed-by': 'Helm'}}
+        for engine, foreign in ((argo, helm), (manual, tracking)):
+            for annotations in (foreign, {**helm, **tracking}, {}, {'meta.helm.sh/release-name': 'unknown'}):
+                with self.assertRaisesRegex(ValueError, 'ownership'):
+                    target.check_owner(engine, release, {**meta, 'annotations': annotations})
+
+    def test_reject_different_cluster_context_or_tls_before_api_access(self):
+        raw = site()
+        pins = raw['target']
+        config = {'kind': 'Config', 'current-context': pins['context'],
+                  'clusters': [{'name': 'site', 'cluster': {'server': pins['server']}}],
+                  'contexts': [{'name': pins['context'], 'context': {'cluster': 'site', 'user': 'operator'}}],
+                  'users': [{'name': 'operator', 'user': {'exec': {'command': 'not-permitted'}}}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path = directory / 'kubeconfig'
+            path.touch(mode=0o600)
+            for patch, reason in [({'server': 'https://127.0.0.1'}, 'does not match'),
+                                  ({'insecure-skip-tls-verify': True}, 'TLS'), ({'proxy-url': 'https://other'}, 'TLS'),
+                                  ({}, 'embedded site credential')]:
+                edited = deepcopy(config)
+                edited['clusters'][0]['cluster'].update(patch)
+                path.write_text(yaml.safe_dump(edited))
+                with self.assertRaisesRegex(ValueError, reason):
+                    target.config_file(raw, directory, directory)
+            edited['current-context'] = 'another'
+            path.write_text(yaml.safe_dump(edited))
+            with self.assertRaisesRegex(ValueError, 'pinned context'):
+                target.config_file(raw, directory, directory)
+
+    def test_project_does_not_expand_with_partial_delivery(self):
+        normalized = planner.normalize(site())
+        cfg = {**normalized['delivery']['argocd'], 'revision': 'a' * 40}
+        release = planner.plan(normalized)[0]['releases'][0]
+        objects = [{'kind': 'Service', 'apiVersion': 'v1', 'metadata': {'name': 'frontend', 'namespace': 'servitor-apps'}}]
+        project, app = gitops._definitions(cfg, release, objects)
+        self.assertEqual(project['spec']['sourceRepos'], [cfg['repository']])
+        self.assertEqual(project['spec']['namespaceResourceWhitelist'], [{'group': '', 'kind': 'Service'}])
+        self.assertNotIn('clusterResourceWhitelist', project['spec'])
+        self.assertNotIn('automated', app['spec']['syncPolicy'])
+        self.assertIn('FailOnSharedResource=true', app['spec']['syncPolicy']['syncOptions'])
+        self.assertEqual(app['spec']['source']['targetRevision'], cfg['revision'])
+        for edit in ('operation', 'finalizers', 'revision', 'destination', 'automated'):
+            live = deepcopy(app)
+            live['metadata']['uid'] = 'original'
+            if edit == 'operation':
+                live['operation'] = {'sync': {}}
+            elif edit == 'finalizers':
+                live['metadata']['finalizers'] = ['resources-finalizer.argocd.argoproj.io']
+            elif edit == 'revision':
+                live['spec']['source']['targetRevision'] = 'main'
+            elif edit == 'destination':
+                live['spec']['destination']['namespace'] = 'kube-system'
+            else:
+                live['spec']['syncPolicy']['automated'] = {'prune': True}
+            with self.subTest(edit=edit), self.assertRaises(SystemExit):
+                gitops._owned(app, live, exact=False)
+
+    def test_crd_retained_and_nonrepeatable_hook_rejected(self):
+        release = {'namespace': 'operators'}
+        crd = {'kind': 'CustomResourceDefinition', 'apiVersion': 'apiextensions.k8s.io/v1', 'metadata': {'name': 'samples.example.org'}}
+        obj, = gitops._resources(release, [crd], 'platform-operator')
+        options = obj['metadata']['annotations']['argocd.argoproj.io/sync-options']
+        for option in ('Delete=false', 'Prune=false', 'ServerSideApply=true'):
+            self.assertIn(option, options)
+        job = {'kind': 'Job', 'apiVersion': 'batch/v1', 'metadata': {'name': 'migration', 'annotations': {'helm.sh/hook': 'pre-upgrade'}}}
+        with self.assertRaises(SystemExit):
+            list(gitops._resources(release, [job], 'platform-operator'))
+
+    def test_git_comparison_detects_omission_duplicate_and_type_change(self):
+        desired = [{'data': {'enabled': 'true'}}, {'data': {'other': 1}}]
+        for live in (desired[1:], desired + desired, [desired[1], {'data': {'enabled': True}}]):
+            self.assertNotEqual(gitops._fingerprints(desired), gitops._fingerprints(live))

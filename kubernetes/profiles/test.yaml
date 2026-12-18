@@ -1,0 +1,16 @@
+---
+# Controller-side tools and suites; this is not a release map.
+static:
+  schemas:
+    file: tests/integration/schemas.json.gz
+    sha256: 10c78009fef940b4a9ad02b4e91d791da4944c8620232c97fd5b0fb72102e5cf
+    versions: [1.37.0, 1.37.4]
+    kubernetes: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936
+    custom: https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af
+  policies: tests/policies
+  alerts: tests/alerts/platform-health.yaml
+active:
+  admission:
+    test: tests/integration/admission.yaml
+    policy: kubernetes/policies/application-security.yaml
+    pod: tests/policies/compliant.yaml

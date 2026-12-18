@@ -1,0 +1,29 @@
+---
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: application-security
+policies:
+  - ../../kubernetes/policies/application-security.yaml
+resources:
+  - compliant.yaml
+  - violations.yaml
+results:
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: application-security
+    resources: [compliant]
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: application-security
+    resources:
+      - host-pid
+      - privileged-init
+      - unsafe-probe
+      - registry-prefix-confusion
+      - unapproved-ephemeral
+      - missing-request
+      - wrong-tenant
+      - missing-labels
+    result: fail

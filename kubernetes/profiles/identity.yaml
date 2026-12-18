@@ -1,0 +1,33 @@
+---
+identity-config:
+  namespace: security-system
+  chart: resources
+  site: true
+  binding: true
+authentik:
+  namespace: security-system
+  needs: [identity-config]
+  values:
+    authentik:
+      existingSecret: {secretName: authentik-config}
+    postgresql: {enabled: false}
+    # No Kubernetes-managed outposts or persisted service-account token.
+    serviceAccount: {create: false}
+    blueprints:
+      configMaps: [platform-oidc]
+    server:
+      serviceAccountName: default
+      automountServiceAccountToken: false
+    worker:
+      serviceAccountName: default
+      automountServiceAccountToken: false
+      env:
+        - name: PLATFORM_ARGOCD_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef: {name: platform-oidc-clients, key: argocd}
+        - name: PLATFORM_GRAFANA_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef: {name: platform-oidc-clients, key: grafana}
+        - name: PLATFORM_LANGFUSE_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef: {name: platform-oidc-clients, key: langfuse}
