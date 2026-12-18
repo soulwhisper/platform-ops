@@ -108,7 +108,9 @@ class Migration(unittest.TestCase):
         releases = [{'name': name, 'namespace': 'servitor-apps'} for name in ('first', 'last')]
         objects = {release['name']: [{'kind': 'ConfigMap', 'apiVersion': 'v1',
                     'metadata': {'namespace': 'servitor-apps', 'name': release['name']}}] for release in releases}
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        directory = Path(tmp.name)
         repo = directory / 'approved.git'
         subprocess.run(['git', 'init', '--bare', '--quiet', '--object-format=sha1', '--initial-branch=demo', repo], check=True)
         stream = bytearray(b'commit refs/heads/demo\ncommitter Fixture <review@example.invalid> 1700000000 +0000\ndata 3\napp\n')
