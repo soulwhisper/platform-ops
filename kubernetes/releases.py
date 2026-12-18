@@ -32,7 +32,7 @@ def arguments():
         if action == 'accept':
             sub.add_argument('--suite', choices=['admission'])
             sub.add_argument('--authorize-uid')
-        elif action not in ('bootstrap-argocd', 'inventory', 'validate'):
+        if action != 'bootstrap-argocd':
             sub.add_argument('names', nargs='*', metavar='PROFILE_OR_RELEASE')
     return parser.parse_args()
 
@@ -99,6 +99,8 @@ def acceptance(args, site, rendered, work):
     provider = site['profiles']['test']['provider']
     if provider == 'external' and args.suite:
         raise ValueError('Active tests require an explicitly selected test provider')
+    if args.suite and args.names:
+        raise ValueError('Active tests use a separately authorized suite, not release selectors')
     if rendered and provider != 'external':
         path = work / 'rendered.yaml'
         with path.open('w') as stream:
@@ -109,6 +111,8 @@ def acceptance(args, site, rendered, work):
         subprocess.run([*cmd, 'active', args.site, '--suite', args.suite, '--authorize-uid', args.authorize_uid], check=True)
     elif not rendered:
         print('NO_CHANGES')
+    elif provider == 'external':
+        print('Test provider is external; no local acceptance checks ran. Collect evidence from the site owner.')
     else:
         print('Static site checks passed; live readiness requires preflight and status')
 
@@ -167,7 +171,12 @@ def execute(args, site, work):
                 print(image)
         return
     if os.environ.get('PLATFORM_OFFLINE') == '1':
-        offline_check(index(site, rendered), exact=not selected)
+        groups = index(site, rendered, tools=not selected)
+        if selected and engine == 'argocd' and action in ('preflight', 'install'):
+            groups['argocd'] = set()  # CLI only; bootstrap validates server images separately.
+        if selected and action == 'accept' and site['profiles']['test']['provider'] != 'external':
+            groups['test'] = set()
+        offline_check(groups, exact=not selected)
     if action == 'validate':
         print(f"Validated {len(releases)} releases for Kubernetes {site['target']['kubeVersion']}")
     elif action == 'accept':

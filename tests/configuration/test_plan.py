@@ -124,6 +124,57 @@ class Selection(unittest.TestCase):
             with self.assertRaises(ValueError):
                 planner.plan(site, ['langfuse'])
 
+    def test_observe_scopes_require_their_consumers_and_explicit_postgres(self):
+        site = releases.example('full')
+        for name, needs in [('alerts', {'postgres', 'victoria-metrics-k8s-stack'}),
+                            ('dashboards', {'observability', 'grafana-operator'})]:
+            plan, inputs = planner.plan(site, [name])
+            self.assertEqual(set(inputs), {name})
+            self.assertTrue(needs <= set(plan['releases'][0]['requires']))
+        site['enable'].remove('postgres')
+        for override in ({}, {'database': True}):
+            site['values']['alerts'].update(override)
+            with self.assertRaisesRegex(ValueError, 'enabled postgres'):
+                planner.plan(site, ['alerts'])
+        site['values']['alerts']['collect']['postgres'] = False
+        with self.assertRaisesRegex(ValueError, 'Unsupported alerts'):
+            planner.plan(site, ['alerts'])
+        existing = example('minimal')
+        existing['profiles'] = {'observe': {'provider': 'existing'}}
+        self.assertEqual(set(resolve(existing, 'observe')[1]), {'alerts', 'dashboards'})
+
+    def test_managed_observability_requires_probes_and_mode_endpoints(self):
+        for mode, key in [('full', 'probe'), ('full', 'grafanaImage'), ('light', 'metricsQuery'), ('light', 'metricsWrite')]:
+            site = releases.example(mode)
+            del site['values']['observability'][key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                planner.plan(site, ['observability'])
+
+    def test_callback_dns_and_normalized_https_origin(self):
+        site = releases.example('full')
+        for bad in ('bad..host', 'bad.-label', 'app.site:0', 'app.site:65536',
+                    'a' * 64 + '.site', '.'.join(['x' * 63] * 4), 'app.site/'):
+            site['values']['identity-config']['grafana'] = bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                planner.plan(site, ['identity-config'])
+        site['values']['identity-config']['grafana'] = 'grafana.example.internal:65535'
+        site['values']['secret-bindings']['server'] = 'https://vault.example.internal/'
+        _, layers = planner.plan(site, ['identity-config', 'secret-bindings'])
+        self.assertEqual(layers['secret-bindings'][-1]['server'], 'https://vault.example.internal')
+
+    def test_reject_duplicate_rendered_keys_and_unauthorized_namespaces(self):
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            list(manifests.parse('kind: ConfigMap\nmetadata: {name: a, name: b}'))
+        release = {'name': 'external-secrets', 'namespace': 'security-system'}
+        obj = {'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role',
+               'metadata': {'name': 'controller', 'namespace': 'servitor-apps'}}
+        for engine in ('argocd', 'manual'):
+            self.assertEqual(list(manifests.normalize_objects(release, [obj], engine)), [obj])
+            for other in ({**obj, 'kind': 'Secret', 'apiVersion': 'v1'},
+                          {**obj, 'metadata': {'name': 'admin', 'namespace': 'kube-system'}}):
+                with self.subTest(engine=engine, kind=other['kind']), self.assertRaisesRegex(ValueError, 'namespace'):
+                    list(manifests.normalize_objects(release, [other], engine))
+
     def test_no_unpinned_or_duplicate_bindings(self):
         self.assertEqual(set(manifests.LOCK), {'argocd'} | {name for name, entry in planner.CATALOG.items() if 'chart' not in entry})
         with tempfile.TemporaryDirectory() as work:

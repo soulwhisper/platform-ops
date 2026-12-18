@@ -43,7 +43,6 @@ enable:
   - cert-manager
   - trust-manager
   - trust-bundle
-  - application-certificate
   - reloader
   - plugin-barman-cloud
   - postgres
@@ -68,6 +67,7 @@ values:
     grafana: grafana.apps.example.internal
     langfuse: langfuse.apps.example.internal
   trust-bundle: {roots: site-roots}
+  # Only enable application-certificate when an application-namespace TLS consumer needs it.
   application-certificate:
     issuer: site-issuer
     dnsNames: [multica.apps.example.internal]

@@ -112,6 +112,17 @@ just export "$SITE" "$EXPORT"
 
 `EXPORT` must be a new directory outside the public checkout. Review `releases/NAME/resources.yaml` for each release, including hooks, generated permissions, images and explicit namespaces. Copy the selected release directories into the **root** of the private worktree, preserving unselected directories. Commit via a protected private review process. Review the final merge commit, not just a branch tip. Record its full lowercase 40-hex SHA in the private `delivery.argocd.revision`, outside that commit. No Application containing its own commit ID is committed. Protect both the approved SHA and matching site inputs. A SHA pins content; it is not evidence of who approved it.
 
+Before `install`, supply a private, read-only bare **Git snapshot** at `SITE/approved.git`. The deployment host needs the system `git` executable but no repository credentials or network access to Git. A reviewer can create the snapshot from the trusted private checkout on the review host:
+
+```sh
+git clone --bare --no-local "$REVIEWED_CHECKOUT" "$HANDOFF/approved.git"
+git --git-dir="$HANDOFF/approved.git" remote remove origin
+git --git-dir="$HANDOFF/approved.git" fsck --strict
+git --git-dir="$HANDOFF/approved.git" cat-file -t "$APPROVED_SHA"  # must print commit
+```
+
+Transfer the credential-free snapshot as protected **private** review evidence, outside the public and site ZIPs. Verify its integrity and origin independently; do not use untrusted Git configurations, partial clones, alternates or replacement objects. Preserve the old snapshot separately for rollback. The selected `releases/NAME/` trees must each contain exactly the exported `resources.yaml` as a regular non-executable file. Keep LF line endings, use the same packaged renderer and disable clean filters or other transformations. Other releases may coexist in the repository.
+
 ```sh
 just preflight "$SITE"
 just install "$SITE"
@@ -122,7 +133,7 @@ just accept "$SITE"
 Use the same optional profile or release names after `SITE` on `preflight` and `install`, and after `EXPORT` on `export`, to stage a subset. Review the plan again after any change. Invoking `install` authorizes the complete selected sequence; it does not pause for a second interactive approval. Retain the diff output privately. Empty plans create no projects or applications and never clean up existing ones.
 
 - Each release gets its own `PREFIX-RELEASE` Application and `PREFIX-CATEGORY-RELEASE` AppProject. Categories are `operators` for cluster-scoped grants, `configuration` for namespaced bindings, `services` for remaining services, and `applications` for workloads such as collaboration. Application projects reject cluster resources. Projects allow only the approved Git URL, local API, explicit destination namespaces and rendered group/kinds; cluster grants also pin each resource name. No subset widens another project's permissions.
-- The registration step uses the verified Kubernetes API. The runner compares the Argo API's Application UID and spec with registration, then compares the Git-rendered objects at the pinned SHA with the reviewed local export, including duplicates and hooks. It shows `app diff`, verifies the project and Application again, calls `app sync` for that SHA and waits for `Synced`, `Healthy` and a successful operation at that revision. Each dependency must complete before the next release. A mismatch, permission error or failed wait stops the sequence, not previous healthy releases.
+- Before any registration, `install` compares **every** selected export's file mode, path and Git blob ID with the pinned commit in the local snapshot. Any mismatch stops the whole selection without creating or updating projects or applications. Registration then uses the verified Kubernetes API. The runner compares the Argo API's Application UID and spec with registration and independently compares repo-server's rendered objects at that same SHA with the reviewed export, including duplicates and hooks. It shows `app diff`, verifies the project and Application again, calls `app sync` for that SHA and waits for `Synced`, `Healthy` and a successful operation at that revision. Each dependency must complete before the next release. Failures after registration stop the sequence; inspect the registered objects and previous healthy releases rather than assuming rollback.
 - Automated sync, self-heal, pruning and cascading finalizers are not enabled. `FailOnSharedResource=true`, annotation tracking, `Prune=false` and `Delete=false` protect workload ownership and retirement. CRDs and oversized resources use server-side apply; review field ownership first. Repeated install/upgrade hook pairs become PreSync or PostSync hooks with their weight and cleanup policy. Ephemeral hook resources can be deleted by that policy. Helm tests, delete and rollback operations are not deployment instructions. One-shot migrations require a separate reviewed upgrade procedure.
 
 `status` reports observed state; it is not acceptance. Git removal, disabling a profile and changing providers are not deletion approvals. See [Argo CD recovery](../runbooks/argocd-recovery.md) for interrupted promotions, rollback and takeover.

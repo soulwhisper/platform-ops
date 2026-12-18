@@ -324,6 +324,46 @@ def _fingerprints(objects):
                    for obj in objects)
 
 
+def _export_bytes(release, objects, app):
+    return yaml.dump_all(_resources(release, objects, app), explicit_start=True, encoding='utf-8',
+                         Dumper=getattr(yaml, 'CSafeDumper', yaml.SafeDumper), allow_unicode=True)
+
+
+def _verify_export(directory, cfg, releases, manifests):
+    """Check every selected tree before granting access or registering even the first app."""
+    revision = cfg['revision']
+    snapshot = directory / 'approved.git'
+    if not snapshot.is_dir() or snapshot.is_symlink():
+        sys.exit('Supply the reviewed bare Git snapshot at SITE/approved.git before promotion')
+
+    def git(*args):
+        # Only local Git objects. Do not follow replace refs, fetch missing
+        # objects from a partial clone or inherit an operator's repository.
+        env = {'PATH': os.environ['PATH'], 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+               'GIT_ALLOW_PROTOCOL': '', 'GIT_NO_REPLACE_OBJECTS': '1', 'GIT_NO_LAZY_FETCH': '1'}
+        return subprocess.check_output(['git', '--git-dir', snapshot, *args], env=env, timeout=60)
+
+    if git('cat-file', '-t', revision).strip() != b'commit':
+        sys.exit('The approved Git object must be a commit')
+    paths = [_location(cfg, release)[1] for release in releases]
+    entries = git('ls-tree', '-rz', '--full-tree', revision, '--', *paths).split(b'\0')
+    files = set(entries[:-1])
+    for release, path in zip(releases, paths):
+        name = release['name']
+        app, _ = _location(cfg, release)
+        content = _export_bytes(release, manifests[name], app)
+        # Match Git's blob ID, including the byte count. Require an ordinary
+        # file, not a symlink, submodule, or nested substitute.
+        blob = hashlib.sha1(f'blob {len(content)}\0'.encode())
+        blob.update(content)
+        entry = f'100644 blob {blob.hexdigest()}\t{path}/resources.yaml'.encode()
+        if entry not in files:
+            sys.exit(f'{name}: Git manifests at {revision} differ from the reviewed export; not registering')
+        files.remove(entry)
+    if files:
+        sys.exit('Unexpected entries in the approved release directories; not registering')
+
+
 def _promote(call, cfg, project, app, expected):
     ns, name, revision = cfg['namespace'], app['metadata']['name'], cfg['revision']
     project_uid = _register(project)
@@ -371,9 +411,7 @@ def deliver(action, site, directory, plan, manifests, output):
             app, source = _location(cfg, release)
             path = output / source
             path.mkdir(parents=True)
-            with (path / 'resources.yaml').open('x') as stream:
-                yaml.dump_all(_resources(release, objects, app), stream, explicit_start=True,
-                              Dumper=getattr(yaml, 'CSafeDumper', yaml.SafeDumper), allow_unicode=True)
+            (path / 'resources.yaml').write_bytes(_export_bytes(release, objects, app))
         print(f'Exported to {output}; review and commit to the private repository before setting revision')
         return
     if action == 'status':
@@ -394,6 +432,7 @@ def deliver(action, site, directory, plan, manifests, output):
         raise ValueError(action)
     if not REVISION.fullmatch(cfg.get('revision') or ''):
         sys.exit('Argo CD promotion requires the full approved Git commit SHA')
+    _verify_export(directory, cfg, plan['releases'], manifests)
     installation = _get(ns, 'configmap', 'argocd-cm')['data'].get('installationID')
     pending = {release['name'] for release in plan['releases']}
     with _client(cfg, directory) as call:

@@ -3,7 +3,8 @@
 Use the [signed private ZIP](../devops/bundle.md) for the approved site and
 existing workload cluster. Obtain scoped credentials, DNS, CA trust, registry
 routing and external service contracts from the site owner. The default Argo CD
-path also requires approved private Git access from the cluster. The explicit
+path also requires approved private Git access from the cluster, system Git
+on the deployment host and a private [review snapshot](argocd.md#publish-and-promote). The explicit
 manual path requires neither Git nor Argo CD. Neither path provisions nodes,
 networking, storage or inference infrastructure.
 
@@ -137,6 +138,8 @@ Use only the selected delivery engine:
   trust and credentials independently. Run `run just export "$site" "$site/export"`
   into a new directory, review and commit the exported files to the approved
   private Git root, then pin `delivery.argocd.revision` to that full commit SHA.
+  Transfer the verified bare snapshot for that commit into `$site/approved.git`.
+  The runner checks all selected release trees locally before registration.
   Run `run just preflight "$site"` and review the result before
   `run just install "$site"`. Review and promote in dependency order; do not
   enable automatic pruning or accept an unreviewed revision override.

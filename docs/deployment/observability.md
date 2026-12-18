@@ -4,7 +4,16 @@ Start with the [observe profile](../profiles/observe.md) to choose the owner and
 
 ## Configure a single collection path
 
-For managed full or light, build `docker build -t "$GRAFANA_IMAGE" kubernetes/dashboards` on a connected staging host for the selected workload architecture(s). Publish through the site's approved image process. The image includes the VictoriaLogs plugin; use an immutable registry reference in `values.observability.grafanaImage`. Load the dashboard ConfigMaps from the release bundle, not an online dashboard repository. Protect Grafana access and operator-generated admin credentials; anonymous access and analytics are disabled. Keep private dashboards in a separate folder with unique UIDs.
+For managed full or light, build Grafana with the VictoriaLogs plugin on a connected staging host. Select every workload platform in `GRAFANA_PLATFORMS` (for example `linux/amd64,linux/arm64`) and a unique staging tag in `GRAFANA_IMAGE`. Use a Buildx builder supporting those platforms. **Only after publication approval**, publish through the site's image process, for example:
+
+```sh
+docker buildx build --platform "$GRAFANA_PLATFORMS" --tag "$GRAFANA_IMAGE" --push kubernetes/dashboards
+docker buildx imagetools inspect "$GRAFANA_IMAGE"
+```
+
+Verify every selected platform is present after promotion to the destination registry. Record the destination reference, platforms and top-level digest in the private site records. For multiple architectures pin the image index, not one platform's manifest. Replace the illustrative digest below with that approved digest.
+
+Load the dashboard ConfigMaps from the release bundle, not an online dashboard repository. Protect Grafana access and operator-generated admin credentials; anonymous access and analytics are disabled. Keep private dashboards in a separate folder with unique UIDs.
 
 Example full configuration, **only** where all signal sources are approved and available:
 
@@ -13,7 +22,7 @@ profiles:
   observe: {provider: managed, mode: full}
 values:
   observability:
-    grafanaImage: registry.example.internal/platform/grafana-with-logs:13.4.0
+    grafanaImage: registry.example.internal/platform/grafana-with-logs@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     probe: https://app.example.internal/health
     modelProbe: https://models.example.internal/health
   alerts:
@@ -40,7 +49,7 @@ The default is **no cross-namespace discovery**. Use pre-existing approved feeds
 | `argo` | [Application controller metrics](https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/) `argocd_app_info` and `argocd_app_sync_total` for the approved project or its hyphenated subprojects. `collect.argo: true` targets the `application-controller` component's `metrics` port in `argoNamespace` (default `argocd`). Reserve the `argoProject` prefix (default `platform`) for one platform. |
 | `certificate` | `probe_ssl_earliest_cert_expiry` from the application HTTPS probe. This measures the chain actually served, not every cluster certificate. |
 | `telemetry` | `otelcol_exporter_send_failed_metric_points` and enqueue failures, with or without the `_total` suffix, under `job="application-collector"`. Complete write-path loss can also hide these counters. |
-| `recovery` | Barman's [last available backup timestamp](https://cloudnative-pg.io/plugin-barman-cloud/docs/observability/) for `database-system/platform-db` Pods. `collect.postgres: true` requires the database profile and a `monitoring-system/platform-db-ca` ConfigMap containing the public `ca.crt` for the TLS metrics endpoint. The optional [VolSync out-of-sync gauge](https://volsync.readthedocs.io/en/latest/usage/metrics/index.html) must come from an authorized, TLS-verified feed; no unsecured VolSync scraper is created. |
+| `recovery` | Barman's [last available backup timestamp](https://cloudnative-pg.io/plugin-barman-cloud/docs/observability/) for `database-system/platform-db` Pods. `collect.postgres: true` requires the enabled `postgres` release and a `monitoring-system/platform-db-ca` ConfigMap containing the public `ca.crt` for the TLS metrics endpoint. The optional [VolSync out-of-sync gauge](https://volsync.readthedocs.io/en/latest/usage/metrics/index.html) must come from an authorized, TLS-verified feed; no unsecured VolSync scraper is created. |
 | `model` | `probe_success` and `probe_duration_seconds` for `job="model-probe"`. Set `modelProbe` or supply equivalent observations. Probe duration is **not** model generation latency. |
 
 ## Verify and route

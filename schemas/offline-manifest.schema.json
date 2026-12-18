@@ -77,7 +77,11 @@
       "type": "array", "uniqueItems": true,
       "items": {"$ref": "#/definitions/profile"}
     },
-    "reference": {"type": "string", "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}(@sha256:[0-9a-f]{64})?|@sha256:[0-9a-f]{64})$"},
+    "reference": {
+      "type": "string",
+      "description": "Canonical image with an explicit registry and a versioned tag or digest.",
+      "pattern": "^(?=localhost/|[a-z0-9-]+[.:])(?!docker\\.io/[^/]+$)[a-z0-9]+(?:[.-][a-z0-9]+)*(?::[0-9]+)?/[a-z0-9]+(?:(?:[._/]|__|-+)[a-z0-9]+)*(?::(?!latest$)[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}(?:@sha256:[0-9a-f]{64})?|@sha256:[0-9a-f]{64})$"
+    },
     "references": {
       "type": "array", "uniqueItems": true,
       "items": {"$ref": "#/definitions/reference"}

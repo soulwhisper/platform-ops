@@ -1,6 +1,6 @@
 # Site handoff checklist
 
-Complete this privately before [deployment](platform.md). For each selected capability record the owner, version or resource identifier, date, acceptance limits and evidence. Store credential references only. A missing prerequisite blocks its consumer; it does not select a substitute.
+Prepare this private handoff before [deployment](platform.md) and complete the GitOps revision check after export, before promotion. For each selected capability record the owner, version or resource identifier, date, acceptance limits and evidence. Store credential references only. A missing prerequisite blocks its consumer; it does not select a substitute.
 
 ## Target and permissions
 
@@ -17,6 +17,8 @@ Complete this privately before [deployment](platform.md). For each selected capa
 ## Release and recovery
 
 - [ ] Record the approved public release, private site revision, operator tools, controller CPU architecture and workload image platforms. For [disconnected delivery](air-gapped.md), authenticate the signed site ZIP and rehearse without external network access or preloaded images.
+- [ ] **GitOps only, before each promotion:** have the private repository reviewer verify the final commit's selected release manifests against the [reviewed export](argocd.md#publish-and-promote). Record its approved full lowercase 40-hex commit SHA with the matching site inputs and set `delivery.argocd.revision` in the private site file, outside the export. Do not use a branch, tag or public release SHA.
+- [ ] For a nonempty Argo CD install, [stage the trusted snapshot](argocd.md#publish-and-promote) at `$SITE/approved.git`: a private, read-only bare clone containing the approved commit and its objects, with no credentials or on-demand fetches. Preflight, status and manual delivery do not need it.
 - [ ] Retain previous artifacts, approved manifests, repository history, trust roots and recovery credentials outside the workload failure domain. Confirm independent access when normal SSO is unavailable.
 - [ ] Agree on data loss, restore deadlines, retention and escalation. Obtain infrastructure recovery evidence; restore representative files, database transactions and credentials into isolation under separate authorization. See [data services](../design/data-services.md).
 - [ ] Name change and rollback approvers, the maintenance window and stop conditions. Review [acceptance](../design/core.md#acceptance) before any write. A successful preflight is not deployment approval.

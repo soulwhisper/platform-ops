@@ -7,11 +7,68 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
+import fastjsonschema
+
 from scripts.offline import bundle
 
 
 CATALOG = bundle.profile_map({'argocd': ['argoproj/server:v1'], 'test': [],
                               'observe': ['prom/prometheus:v3', 'redis:7'], 'identity': ['redis:7']})
+
+
+class SchemaTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        def validator(name):
+            path = bundle.ROOT / 'schemas' / f'{name}.schema.json'
+            return staticmethod(fastjsonschema.compile(bundle.parse(path.read_text())))
+
+        cls.profile = validator('profile')
+        cls.manifest = validator('offline-manifest')
+
+    def test_namespace_and_release_limits(self):
+        self.profile({'a' * 53: {'namespace': 'n' * 63}})
+        for name, namespace in [('a' * 54, 'ns'), ('app', 'n' * 64)]:
+            with self.subTest(name=name, namespace=namespace), self.assertRaises(fastjsonschema.JsonSchemaException):
+                self.profile({name: {'namespace': namespace}})
+
+    def test_catalog_and_lock_image_references(self):
+        pin = '@sha256:' + 'a' * 64
+        lock = {
+            'version': 2, 'public_release': 'platform-ops-v1.0.0', 'public_sha256': 'a' * 64,
+            'public_files_sha256': 'b' * 64, 'controller_arch': 'amd64', 'workload_arches': ['amd64'],
+            'mode': 'minimal', 'requested': [], 'profiles': [], 'inventory': None,
+            'images': {}, 'oci': {}, 'indexes': {}, 'tools': {'offline/tools/just': 'c' * 64},
+        }
+
+        def profile(ref):
+            self.profile({'app': {'namespace': 'ns', 'images': [ref]}})
+
+        def manifest(ref):
+            self.manifest(dict(lock, extra_images=[ref]))
+
+        for ref in ('redis:7', 'org/app:v2', 'docker.io/redis:7', 'localhost/app' + pin,
+                    'registry:5000/team/app__test--1:v2' + pin, 'example.org/app:latest' + pin,
+                    'example.org/app:' + 'a' * 128):
+            with self.subTest(ref=ref):
+                profile(ref)
+                normalized = bundle.image_ref(ref)
+                manifest(normalized)
+                if normalized != ref:
+                    with self.assertRaises(fastjsonschema.JsonSchemaException):
+                        manifest(ref)
+
+        for ref in ('example.org/app', 'example.org/app:latest', 'example.org/app:' + 'a' * 129,
+                    'example.org/app' + pin[:-1], 'example.org/app:' + pin, 'example.org/app:-bad',
+                    'example..org/app:v1', 'example.org:port/app:v1', 'bad_host.org/app:v1',
+                    'example.org/a//b:v1', 'example.org/a/../b:v1', 'example.org/a/_bad:v1',
+                    'example.org/a-/b:v1', 'example.org/a...b:v1', 'docker.io/-bad:v1'):
+            with self.subTest(ref=ref):
+                with self.assertRaises(ValueError):
+                    bundle.image_ref(ref)
+                for validate in (profile, manifest):
+                    with self.assertRaises(fastjsonschema.JsonSchemaException):
+                        validate(ref)
 
 
 class SelectionTests(unittest.TestCase):

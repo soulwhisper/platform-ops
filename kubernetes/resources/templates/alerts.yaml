@@ -34,9 +34,6 @@ spec:
 ---
 {{- end }}
 {{- if $collect.postgres }}
-{{- if not .Values.database }}
-{{- fail "PostgreSQL scraping requires the database profile" }}
-{{- end }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:

@@ -10,7 +10,7 @@ The [catalog](../../kubernetes/profiles/test.yaml) describes controller-side tes
 
 Use a prepared controller with Python, PyYAML and the selected tools. On a connected Linux amd64 or arm64 workstation, `mise run test-tools` installs the optional executables in `.cache/test-tools`. For CI with Python and PyYAML already installed, the direct equivalent is `python3 scripts/acceptance.py tools --bin .cache/test-tools`. Prepend `"$PWD/.cache/test-tools"` to `PATH`. Downloads use public release URLs and the same [SHA-256 pins](../../scripts/offline/assets.json) as offline collection. No GitHub credential is needed. Do **not** run the installer offline; use the unpacked controller environment.
 
-`just accept SITE` is the site entry point. For a single rendered stream, use the target's exact `kubeVersion`:
+`just accept SITE` is the site entry point. Use `just accept "$SITE" policy` or another explicit selector for a staged static check. With `external`, the command reports delegation, not a local pass. Active suites have their own authorization and do not accept release selectors. For a single rendered stream, use the target's exact `kubeVersion`:
 
 ```sh
 python3 scripts/acceptance.py static --kube-version 1.37.4 --file rendered.yaml

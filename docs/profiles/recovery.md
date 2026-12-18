@@ -8,7 +8,7 @@ The [recovery catalog](../../kubernetes/profiles/recovery.yaml) protects a selec
 - `existing` installs only the ReplicationSource using compatible existing VolSync controllers and movers. Check the served API and permissions before creating it.
 - `external` creates nothing. An enterprise backup service must supply evidence of the protected datasets, success timestamps, retention, recovery points and tested restoration times. Do not infer protection from a snapshot schedule alone.
 
-Use a bound source PVC, a `VolumeSnapshotClass` compatible with its CSI driver, and a storage class that can provision a temporary volume from that snapshot. A crash-consistent filesystem snapshot may not be application-consistent. Arrange quiescing or an application-native backup when needed.
+For `managed` or `existing` VolSync, use a bound source PVC, a `VolumeSnapshotClass` compatible with its CSI driver, and a storage class that can provision a temporary volume from that snapshot. A crash-consistent filesystem snapshot may not be application-consistent. Arrange quiescing or an application-native backup when needed.
 
 ```yaml
 profiles:
@@ -26,9 +26,13 @@ values:
 
 ## Offline installation and acceptance
 
-Stage the pinned VolSync chart and controller/mover image for each target architecture; the locked chart uses the same image for the restic mover. Confirm CSI snapshot controllers and CRDs are already available. Keep the restore tools, approved data images and recovery credentials accessible even if production Git and identity are down.
+**External:** no VolSync chart, binding or promotion is required. Obtain the service owner's dataset inventory, recent backup and retention records, and an isolated restore report. Compare the last recoverable point, restored application contents and measured restore time with the agreed RPO and RTO. Missing evidence blocks acceptance; an empty plan is not a backup.
 
-Run `just plan SITE recovery`, `just validate SITE`, `just render --site SITE recovery` and `just preflight SITE recovery`. Verify the controller owner, source namespace, classes and repository reference, then promote the reviewed export and use `just install SITE recovery` or `just manual SITE recovery` on a manual site. Inspect `just status SITE` and `just accept SITE`, then check the source's `status.lastSyncTime`, conditions, mover result, repository snapshot time and retention. Compare the last restorable point with the agreed RPO; a healthy controller and a scheduled trigger are insufficient.
+**Managed or existing VolSync:**
+
+1. For `managed`, stage the pinned VolSync chart and controller/mover image for each target architecture; the locked chart uses the same image for the restic mover. For `existing`, have the controller owner confirm API compatibility and offline mover availability. In both cases confirm CSI snapshot controllers and CRDs are available. Keep restore tools, data images and credentials accessible independently of production Git and identity.
+2. Run `just plan "$SITE" recovery`, `just validate "$SITE"`, `just render --site "$SITE" recovery` and `just preflight "$SITE" recovery`. Verify the owner, source namespace, classes and repository reference. After approval, [publish and pin the reviewed export](../deployment/argocd.md#publish-and-promote) and run `just install "$SITE" recovery`, or use `just manual "$SITE" recovery` only on a manual site.
+3. Inspect `just status "$SITE" recovery` and static `just accept "$SITE" recovery` or equivalent external test evidence. Check the source's `status.lastSyncTime`, conditions, mover result, repository snapshot time and retention. Compare the last restorable point with the agreed RPO and verify restore time against the RTO. A healthy controller and a scheduled trigger are insufficient.
 
 ## File restore drill
 
@@ -54,10 +58,10 @@ Restoration is a separate **active operation**. Require written scope, an isolat
 
 ## PostgreSQL drill
 
-Verify a successful `Backup`, `ScheduledBackup` status, current WAL archiving and the [Barman last available backup timestamp](https://cloudnative-pg.io/plugin-barman-cloud/docs/observability/). Select a time within the recoverable WAL interval, not merely the most recent job finish time.
+This separately authorized drill applies to [CloudNativePG with Barman](database.md#postgresql), independent of the file backup provider. For an external database, obtain equivalent evidence from its owner. Verify a successful `Backup`, `ScheduledBackup` status, current WAL archiving and the [Barman last available backup timestamp](https://cloudnative-pg.io/plugin-barman-cloud/docs/observability/). Select a time within the recoverable WAL interval, not merely the most recent job finish time.
 
 1. Provision isolated CloudNativePG and Barman controllers, matching PostgreSQL major and extensions, enough new storage and scoped **read-only** credentials for a protected backup copy. Create an `ObjectStore` named `drill-source` for that copy, with verified endpoint CA. Do not grant it retention deletion rights.
-2. Use a new cluster name and new PVCs. Replace `bootstrap.initdb` with `bootstrap.recovery`; do not attach the original writer's WAL archive or its backup schedule. This is the recovery portion of the drill Cluster spec, not an overlay on the production release:
+2. Create a second `ObjectStore`, `drill-destination`, with distinct credentials scoped to a fresh, empty, writable archive prefix outside the source bucket. Verify endpoint trust for both stores. Use a new cluster name and new PVCs. Replace `bootstrap.initdb` with `bootstrap.recovery`. Read the source via `externalClusters` and direct the restored cluster's WAL archiver only to `drill-destination`. Do not copy the production backup schedule. This is a fragment of the isolated Cluster spec, not an overlay on the production release:
 
    ```yaml
    bootstrap:
@@ -69,9 +73,13 @@ Verify a successful `Backup`, `ScheduledBackup` status, current WAL archiving an
        plugin:
          name: barman-cloud.cloudnative-pg.io
          parameters: {barmanObjectName: drill-source, serverName: platform-db}
+   plugins:
+     - name: barman-cloud.cloudnative-pg.io
+       isWALArchiver: true
+       parameters: {barmanObjectName: drill-destination}
    ```
 
-3. Confirm the recovered timeline and last transaction markers, expected row counts, extensions and a TLS application read using isolated credentials. Record the achieved RPO and RTO. A failed or unperformed drill means recovery is unverified, not production-ready.
+3. Confirm the recovered timeline and last transaction markers, expected row counts, extensions and a TLS application read using isolated credentials. Verify that new WAL reaches only the destination archive. Record the achieved RPO and RTO. A failed or unperformed drill means recovery is unverified, not production-ready.
 
 ## Migration and rollback
 

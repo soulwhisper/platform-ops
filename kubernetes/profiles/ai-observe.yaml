@@ -31,7 +31,8 @@ langfuse:
     postgresql:
       deploy: false
       port: 5432
-      args: sslmode=require&sslaccept=strict&sslcert=/etc/platform-ca/ca.crt
+      # Prisma's native connector loads one additional server trust root from sslcert.
+      args: sslmode=require&sslaccept=strict&sslcert=/etc/platform-ca/postgres-ca.crt
       auth:
         username: langfuse
         database: langfuse

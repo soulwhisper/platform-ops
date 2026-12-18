@@ -79,6 +79,12 @@ for preset in minimal manual enterprise self-hosted; do
 done
 just render > "$WORK/all.yaml"
 just fixtures "$WORK/all.yaml"
+yq -o=json 'select(.kind == "Job")' "$WORK/all.yaml" | jq -se '
+  any(.[] | .spec.template.spec.containers[]; .args[0] == "check-legacy-policies" and (.image | contains("kyverno-cli")))'
+yq -o=json 'select(.kind == "VMSingle" or .kind == "StatefulSet" or .kind == "PersistentVolumeClaim")' "$WORK/all.yaml" |
+  jq -se 'any(.[]; .kind == "VMSingle" and .spec.storage.storageClassName == "enterprise-rwo")
+    and any(.[]; (.metadata.name | startswith("victoria-logs")) and
+      ((.spec.storageClassName // .spec.volumeClaimTemplates[0].spec.storageClassName) == "enterprise-rwo"))'
 just images | cmp - images.txt
 cp kubernetes/site.example.yaml "$site/site.yaml"
 just inventory "$site" | jq -e '(.argocd | length > 0) and (.observe | any(contains("grafana-with-logs")))'
@@ -89,6 +95,7 @@ assert_refused 'full approved Git commit SHA' just install "$site"
 # A site using only enterprise contracts must not create a controller or database.
 cp examples/enterprise/site.example.yaml "$site/site.yaml"
 just plan "$site" | jq -e '[.releases[].name] == ["multica", "multica-route"]'
+just accept "$site" multica-route | grep -F 'no local acceptance checks ran'
 just render --site "$site" > "$WORK/apps.yaml"
 yq -e 'select(.kind == "HTTPRoute") | .spec.hostnames[0] == "multica.apps.example.internal" and .spec.parentRefs[0].namespace == "enterprise-network"' "$WORK/apps.yaml"
 yq -i '.contracts.routing = {"mode":"ingress","domain":"apps.example.internal","ingressClass":"site","tlsSecret":"app-tls"}' "$site/site.yaml"

@@ -47,6 +47,8 @@ install -m 600 "$work/argocd.tgz" ".cache/charts/$sha.tgz"
 just bootstrap-argocd "$work"
 api wait --for=condition=Ready pod/smoke-git --timeout=3m
 revision=$(api exec smoke-git -- git -C /tmp/site.git rev-parse HEAD)
+api exec smoke-git -- git -C /tmp/site.git bundle create - --all > "$work/review.bundle"
+git clone --bare "$work/review.bundle" "$work/approved.git"
 api patch configmap argocd-tls-certs-cm --type merge -p "$(jq -n --rawfile ca "$work/argocd-ca.crt" '{data:{"smoke-git.argocd.svc":$ca}}')"
 api rollout restart deployment/argocd-repo-server
 api rollout status deployment/argocd-repo-server --timeout=2m
@@ -70,6 +72,14 @@ api get secret argocd-initial-admin-secret -o json | jq -c '{username:"admin", p
   jq -er '"Authorization: Bearer " + .token' > "$work/session"
 curl -fsS --cacert "$work/argocd-ca.crt" -H @"$work/session" -H 'Content-Type: application/json' \
   --data '{"expiresIn":600}' "$origin/api/v1/account/platform-delivery/token" | jq -er .token > "$work/argocd.token"
+# A mismatch on first install must not create either the grant or its consumer.
+cp "$work/site.yaml" "$work/approved.yaml"
+yq -i '.values.application-network.ingress = []' "$work/site.yaml"
+if just install "$work" application-network > "$work/mismatch" 2>&1; then exit 1; fi
+grep -F 'not registering' "$work/mismatch" || { cat "$work/mismatch" >&2; exit 1; }
+api get applications.argoproj.io,appprojects.argoproj.io -o json |
+  jq -e 'all(.items[]; .metadata.name | startswith("platform-") | not)'
+mv "$work/approved.yaml" "$work/site.yaml"
 if ! just install "$work" application-network; then
   api logs smoke-git --tail=15
   api get application platform-application-network -o json | jq '.status.conditions, .status.operationState.message'

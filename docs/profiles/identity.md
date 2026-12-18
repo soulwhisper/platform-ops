@@ -4,7 +4,7 @@
 
 ## Providers and permissions
 
-- **Managed:** deploy `identity-config` and the pinned Authentik server and worker in `security-system`. The Helm chart does not install PostgreSQL, managed outposts or a long-lived service-account token. Neither server nor worker mounts an API token. Authorize namespaced workload, Service and ConfigMap management. Restrict namespace administration and workload execution as tightly as the credentials those Pods can read.
+- **Managed:** deploy `identity-config` and the pinned Authentik server and worker in `security-system`. The chart does not install PostgreSQL or managed outposts. Grant only the deployment operator (or the designated Argo CD controller) the scoped permissions needed to manage the rendered workloads, Services and ConfigMaps. Neither Authentik server nor worker needs Kubernetes RBAC or an API token. Keep token automount disabled and do not grant their service account workload permissions. Restrict namespace administration and workload execution as tightly as the credentials those Pods can read.
 - **Existing:** deliver only the `platform-oidc` ConfigMap in `security-system`. The Authentik owner must mount it on a compatible worker (`blueprints.configMaps: [platform-oidc]`), supply the three environment references from the [managed values](../../kubernetes/profiles/identity.yaml) and enable file discovery. A ConfigMap alone does not register clients. Verify compatibility with Authentik 2026.11 blueprint and redirect URI semantics.
 - **External:** no ConfigMap or Authentik release. Register the clients with enterprise OIDC, Keycloak, Entra ID or another approved issuer. Broker LDAP/AD if necessary. Supply `contracts.identity.issuer` when consumed, the actual per-client discovery URL, audience, claims and secret references. Do not infer OIDC support from an application name or issuer setting.
 
@@ -31,7 +31,7 @@ values:
 
 Use approved hostnames with optional ports, no scheme, path or wildcard. This bundle registers **all three** clients; reserve even unused hostnames and keep unused groups empty. It does not deploy these applications or switch their login method. For [offline use](../deployment/air-gapped.md), include the pinned chart and Authentik image plus the blueprint; provision the database, certificates, route and any upstream directory independently. No hosted login or public downloads are required by the blueprint.
 
-Run `just plan "$SITE" identity`, `just render --site "$SITE" identity` and `just preflight "$SITE" identity`. Follow [deployment](../deployment/platform.md). Mount the ConfigMap before starting the worker. Confirm blueprint discovery and successful reconciliation in Authentik's administration interface before changing any client.
+For `managed` or `existing`, run `just plan "$SITE" identity`, `just render --site "$SITE" identity` and `just preflight "$SITE" identity`. Follow [deployment](../deployment/platform.md). Mount the ConfigMap before starting the worker. Confirm blueprint discovery and successful reconciliation in Authentik's administration interface before changing any client. For `external`, verify registrations with the issuer owner instead.
 
 ## Registration and acceptance
 

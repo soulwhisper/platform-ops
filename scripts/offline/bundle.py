@@ -116,8 +116,7 @@ def image_ref(value):
     if first == 'docker.io' and '/' not in rest:
         rest = 'library/' + rest
     repo, _, tag = rest.partition(':')
-    require(re.fullmatch(HOST, first) and re.fullmatch(r'[a-z0-9]+(?:[._/-]+[a-z0-9]+)*', repo)
-            and not {'.', '..', ''}.intersection(repo.split('/'))
+    require(re.fullmatch(HOST, first) and re.fullmatch(r'[a-z0-9]+(?:(?:[._/]|__|-+)[a-z0-9]+)*', repo)
             and (re.fullmatch(r'[\w][\w.-]{0,127}', tag, re.ASCII) or (pin and ':' not in rest))
             and (pin or tag != 'latest'), f'Expected versioned image: {value}')
     return first + '/' + rest + ('@' + pin if pin else '')

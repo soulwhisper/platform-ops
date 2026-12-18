@@ -26,9 +26,10 @@ catalog:
 plan site *names:
   {{platform}} plan "$@"
 
-# Check site contracts and fully render the plan locally
-validate site:
-  {{platform}} validate {{quote(site)}}
+# Check site contracts and render the selected plan locally
+[positional-arguments]
+validate site *names:
+  {{platform}} validate "$@"
 
 # Verify live target, capabilities and exclusive ownership; never sync
 [positional-arguments]
@@ -45,9 +46,10 @@ render *args:
 images *args:
   {{platform}} images "$@"
 
-# Emit the site profile and image map for offline collection
-inventory site:
-  {{platform}} inventory {{quote(site)}}
+# Emit the site profile and image map, or just the selected workload groups
+[positional-arguments]
+inventory site *names:
+  {{platform}} inventory "$@"
 
 # Only for a site which has delegated installation of Argo CD
 bootstrap-argocd site:
@@ -104,7 +106,7 @@ verify-bundle archive *args:
 check:
   {{python}} -m unittest discover -s tests/configuration
   {{python}} -m unittest discover -s tests/migration
-  python3 -m unittest discover -s tests/offline
+  {{python}} -m unittest discover -s tests/offline
 
 # Install the pinned optional test tools in a connected environment
 test-tools directory:

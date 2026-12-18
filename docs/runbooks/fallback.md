@@ -2,6 +2,8 @@
 
 No fallback is automatic. A supported substitute is not necessarily installed, synchronized or authorized. Identify the affected transaction and its owner, confirm the target and last accepted revision, then compare actual health, dependencies and data age with the agreed service limits. Keep the first failure and timestamp. A timeout is an unknown outcome: inspect the live state before retrying.
 
+For Git-backed recovery, keep promotions frozen until the private Git reviewer verifies the approved **full lowercase 40-hex commit SHA** and its release manifests against the archived export and matching private site inputs. If the desired state changed, [re-export and review a new commit](argocd-recovery.md#3-resume-or-roll-back-one-stage-at-a-time). Pin the approved SHA in `delivery.argocd.revision` and [stage its private snapshot](../deployment/argocd.md#publish-and-promote) at `$SITE/approved.git` before installation. A branch, tag or abbreviated SHA is not a recovery point.
+
 | Symptom | First read-only checks | Authorized path |
 | --- | --- | --- |
 | Wrong target, unexpected owner or failed signature | Compare independent identity pins, resource tracking, signer and archive digest | Stop. Obtain a new handoff or verified artifact. Do not disable validation or try another cluster. |

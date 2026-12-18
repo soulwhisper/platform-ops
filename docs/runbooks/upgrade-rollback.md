@@ -16,7 +16,7 @@ Freeze unrelated changes. Repeat target preflight. Upgrade the delivery control 
 ## If a stage fails
 
 - Halt downstream changes; retain diagnostics, the last successful stage and exact current revisions. Confirm the old client and data formats are still compatible before reverting.
-- **Argo CD:** restore the last accepted desired tree through a reviewed revert or approved prior commit. Match the private inputs and artifact set to that tree, inspect the diff, then promote the approved SHA. Inspect newly created objects separately; no implicit prune.
+- **Argo CD:** restore the last accepted private inputs, artifacts, export and approved commit together. For a changed tree, [re-export and review a new private commit](argocd-recovery.md#3-resume-or-roll-back-one-stage-at-a-time). Verify the final manifests, pin the approved full lowercase 40-hex SHA in `delivery.argocd.revision` and [stage the matching snapshot](../deployment/argocd.md#publish-and-promote) at `$SITE/approved.git`. Review live changes before authorizing promotion. Inspect newly created objects separately; no implicit prune.
 - **Manual:** identify the exact Helm release, namespace and prior successful revision. Review its values, hooks and API compatibility. Reapply the matched prior inputs through the same manual path only if downgrade is supported. Do not assume a Helm rollback restores CRDs, PVC contents or external state.
 - **State changed:** fence writers. Use an approved forward fix or restore to an isolated destination and reconcile later writes before redirecting clients. Never blindly downgrade a migrated database. Report possible data loss before reopening writes.
 

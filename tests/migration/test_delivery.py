@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -101,6 +102,28 @@ class Migration(unittest.TestCase):
         job = {'kind': 'Job', 'apiVersion': 'batch/v1', 'metadata': {'name': 'migration', 'annotations': {'helm.sh/hook': 'pre-upgrade'}}}
         with self.assertRaises(SystemExit):
             list(gitops._resources(release, [job], 'platform-operator'))
+
+    def test_review_snapshot_binds_every_selected_release_before_registration(self):
+        cfg = planner.normalize(site())['delivery']['argocd']
+        releases = [{'name': name, 'namespace': 'servitor-apps'} for name in ('first', 'last')]
+        objects = {release['name']: [{'kind': 'ConfigMap', 'apiVersion': 'v1',
+                    'metadata': {'namespace': 'servitor-apps', 'name': release['name']}}] for release in releases}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            repo = directory / 'approved.git'
+            subprocess.run(['git', 'init', '--bare', '--quiet', '--object-format=sha1', repo], check=True)
+            stream = bytearray(b'commit refs/heads/demo\ncommitter Fixture <review@example.invalid> 1700000000 +0000\ndata 3\napp\n')
+            for release in releases:
+                app, path = gitops._location(cfg, release)
+                content = gitops._export_bytes(release, objects[release['name']], app)
+                stream.extend(f'M 100644 inline {path}/resources.yaml\ndata {len(content)}\n'.encode() + content + b'\n')
+            subprocess.run(['git', '-C', repo, 'fast-import', '--quiet'], input=stream + b'\ndone\n', check=True)
+            cfg['revision'] = subprocess.check_output(['git', '-C', repo, 'rev-parse', 'demo'], text=True).strip()
+            gitops._verify_export(directory, cfg, releases, objects)
+            objects['last'][0]['data'] = {'unexpected': 'edit'}
+            gitops._verify_export(directory, cfg, releases[:1], objects)
+            with self.assertRaisesRegex(SystemExit, 'last: .*not registering'):
+                gitops._verify_export(directory, cfg, releases, objects)
 
     def test_git_comparison_detects_omission_duplicate_and_type_change(self):
         desired = [{'data': {'enabled': 'true'}}, {'data': {'other': 1}}]

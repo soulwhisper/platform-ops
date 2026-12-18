@@ -188,8 +188,14 @@ def prerequisites(site, plan):
                 service = route.get('annotations', {}).get(route['entryServiceAnnotation'])
                 if not service or get('service', service, 'servitor-apps', 'jsonpath={.spec.type}') != 'LoadBalancer':
                     raise ValueError('Bind Ingress to the approved LoadBalancer Service')
-    for name in sorted(names & {'postgres', 'valkey', 'clickhouse', 'application-backup', 'multica'}):
-        get('storageclass', values[name].get('storageClass') or storage['storageClass'])
+    classes = {values[name].get('storageClass') or storage['storageClass']
+               for name in names & {'postgres', 'valkey', 'clickhouse', 'application-backup', 'multica'}}
+    if names & {'victoria-metrics-k8s-stack', 'victoria-logs-single'} and storage.get('storageClass'):
+        classes.add(storage['storageClass'])
+    for name in sorted(classes):
+        get('storageclass', name)
+    if 'alerts' in names and values.get('alerts', {}).get('collect', {}).get('postgres'):
+        get('configmap', 'platform-db-ca', 'monitoring-system')
     if 'application-backup' in names:
         backup = values['application-backup']
         get('volumesnapshotclasses.snapshot.storage.k8s.io', backup.get('snapshotClass') or storage['snapshotClass'])

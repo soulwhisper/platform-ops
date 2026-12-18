@@ -26,4 +26,6 @@ just manual "$SITE" policy
 
 A positional name can also select an individual release, for example `just plan "$SITE" kyverno` on a managed policy site. Repeat the same scoped checks before changing a single release. Confirm API discovery and controller readiness before any dependent stage. Without names, `just manual "$SITE"` targets the whole selected plan; it is not a dry run.
 
-Inspect each changed release and consumer. Use `just status "$SITE"` and `just accept "$SITE"` for the site, distinguishing any not-yet-deployed stages. Obtain [acceptance evidence](../design/core.md#acceptance) rather than relying on Helm exit status. Save the exact plan, values references, chart versions and release history for [rollback](../runbooks/upgrade-rollback.md). Manual changes are not continuously reconciled.
+Inspect each changed release and consumer. For this stage use `just status "$SITE" policy` for live Helm status and `just accept "$SITE" policy` for static checks. For a single release substitute its name in both commands. Omit selectors only after deploying the whole plan. An external test provider must supply equivalent evidence; [active tests](../profiles/test.md) require separate authorization.
+
+Obtain [acceptance evidence](../design/core.md#acceptance) rather than relying on Helm exit status. Save the exact plan, values references, chart versions and release history for [rollback](../runbooks/upgrade-rollback.md). Manual changes are not continuously reconciled.

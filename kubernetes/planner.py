@@ -14,12 +14,16 @@ ROOT = Path(__file__).resolve().parent
 CONTRACT = yaml.safe_load((ROOT.parent / 'compatibility.yaml').read_text())
 
 
-class UniqueLoader(yaml.SafeLoader):
+class UniqueMappings:
     def construct_mapping(self, node, deep=False):
         result = super().construct_mapping(node, deep)
         if len(result) != len(node.value):
-            raise ValueError('Duplicate YAML mapping key; do not override a site decision implicitly')
+            raise ValueError('Duplicate YAML mapping key; refusing an implicit override')
         return result
+
+
+class UniqueLoader(UniqueMappings, yaml.SafeLoader):
+    """Require unique keys in site inputs and the trusted catalog."""
 
 
 def load(path):
@@ -112,7 +116,10 @@ def https(url, *, origin=True):
     if not isinstance(url, str) or not re.fullmatch(r'https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:/[A-Za-z0-9._/-]*)?', url):
         raise ValueError('Expected an HTTPS endpoint without credentials, query or fragment')
     parsed = urlsplit(url)
-    if not parsed.hostname or parsed.port == 0 or origin and parsed.path not in ('', '/'):
+    if (not parsed.hostname or len(parsed.hostname) > 253 or
+            not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', part)
+                    for part in parsed.hostname.split('.')) or
+            parsed.port == 0 or origin and parsed.path not in ('', '/')):
         raise ValueError('Expected an HTTPS origin')
     return parsed
 
@@ -236,16 +243,30 @@ def layers(site, name, conditions):
     elif name == 'application-audit':
         result.append({'policy': load(ROOT / 'policies/application-security.yaml')})
     elif name == 'identity-config':
+        for client in ('argocd', 'grafana', 'langfuse'):
+            origin = https('https://' + overlay[client])
+            if origin.path or '.' not in origin.hostname:
+                raise ValueError(f'Set a DNS hostname and optional port for {client}')
         result.append({'blueprint': (ROOT / 'blueprints/applications.yaml').read_text()})
-    elif name == 'secret-bindings':
-        https(overlay.get('server'))
-    elif name == 'postgres':
-        https(overlay.get('endpoint'))
+    elif name in ('secret-bindings', 'postgres'):
+        key = 'server' if name == 'secret-bindings' else 'endpoint'
+        origin = https(overlay.get(key))
+        if origin.path:
+            result.append({key: overlay[key].rstrip('/')})
+    elif name == 'victoria-metrics-k8s-stack' and storage.get('storageClass'):
+        result.append({'vmsingle': {'spec': {'storage': {'storageClassName': storage['storageClass']}}}})
+    elif name == 'victoria-logs-single' and storage.get('storageClass'):
+        result.append({'server': {'persistentVolume': {'storageClassName': storage['storageClass']}}})
+    elif name == 'alerts':
+        if set(overlay) - {'signals', 'collect', 'argoNamespace', 'argoProject'}:
+            raise ValueError('Unsupported alerts overlay; select providers and releases explicitly')
     elif name == 'observability':
         if set(overlay) - {'grafanaImage', 'probe', 'modelProbe', 'metricsQuery', 'metricsWrite'}:
             raise ValueError('Select the observability mode in profiles.observe, not as chart values')
+        if not isinstance(overlay.get('grafanaImage'), str) or not overlay['grafanaImage'].strip():
+            raise ValueError('Set observability.grafanaImage to the approved site image')
         for key in ('probe', 'modelProbe', 'metricsQuery', 'metricsWrite'):
-            if key in overlay or 'light' in conditions and key in ('metricsQuery', 'metricsWrite'):
+            if key == 'probe' or key in overlay or 'light' in conditions and key in ('metricsQuery', 'metricsWrite'):
                 https(overlay.get(key), origin=False)
     elif name == 'victoria-metrics-agent':
         check_scrapes(overlay)
@@ -288,7 +309,15 @@ def plan(site, selected=()):
     if 'victoria-logs-collector' in candidates and mode == 'full':
         candidates['victoria-logs-collector'].append('victoria-logs-single')
     requested = {n for n in candidates if not selected or n in selected or CATALOG[n]['profile'] in selected}
-    conditions = active | {mode} if 'observe' in active else active
+    if 'alerts' in requested:
+        collect = values.get('alerts', {}).get('collect', {})
+        if not isinstance(collect, dict):
+            raise ValueError('Set alerts.collect to a mapping of approved sources')
+        if collect.get('postgres'):
+            if 'postgres' not in candidates:
+                raise ValueError('PostgreSQL scraping requires the enabled postgres release')
+            candidates['alerts'].append('postgres')
+    conditions = {mode} if 'observe' in active else set()
     releases, inputs, visiting = [], {}, set()
 
     def visit(name):

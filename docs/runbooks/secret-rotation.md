@@ -31,7 +31,7 @@ Rotate one client at a time. Keep the independent Argo CD login available. When 
 
 ## TLS and trust roots
 
-1. Obtain the new **public** CA chain over an independently authenticated channel and compare fingerprints with the issuer. Add it alongside the current root in the approved source ConfigMap's `ca.crt`. Preserve the old anchor during overlap. No private key belongs in a ConfigMap. Confirm the Bundle and selected namespaces:
+1. Obtain the new **public** CA chain over an independently authenticated channel and compare fingerprints with the issuer. For the shipped trust binding, have the source owner add it alongside the current root in `ca.crt` of `trust-system/<values.trust-bundle.roots>` (substitute the ConfigMap name from the site). No private key belongs in a ConfigMap. Verify `servitor-apps` carries `platform-ops/trust=enabled`. Check the Bundle and, if selected, the application Certificate:
 
    ```sh
    kubectl --kubeconfig "$SITE/kubeconfig" get bundle.trust.cert-manager.io platform-ops-roots \
@@ -40,7 +40,7 @@ Rotate one client at a time. Keep the independent Argo CD login available. When 
      -o 'jsonpath={.status.revision}{" "}{.status.notAfter}{" "}{.status.renewalTime}{"\n"}'
    ```
 
-2. Check the public-root fingerprints in the destination ConfigMap and actual application trust store. Reload every client, including long-running processes. Node image pulls, Git, the deployment host and any trust outside the selected namespace require separate updates by their owners.
+2. Verify both fingerprints in `ca.crt` of the generated destination ConfigMap `servitor-apps/platform-ops-roots`. Never edit this copy. Reload every client, including long-running processes, and check its actual trust store. Node image pulls, Git, the deployment host and any trust outside the selected namespace require separate updates by their owners.
 3. Have the issuer owner renew or reissue the leaf for the exact approved names. Wait for `Certificate` readiness at the current generation, an advanced revision and the expected expiry. The managed application Certificate requests fresh private keys on issuance. Do not delete the target TLS Secret to force renewal.
 4. Confirm each listener actually serves the new serial, SANs, expiry and complete intermediate chain using a fresh TLS connection with hostname and chain verification enabled. Test representative clients using the new root alone. After the overlap and proof that no old chain remains, obtain approval to remove the old anchor, reload clients and repeat checks. Revoke obsolete certificates according to PKI policy.
 

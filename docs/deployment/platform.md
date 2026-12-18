@@ -28,16 +28,18 @@ just images --site "$SITE"
 just inventory "$SITE" > "$SITE/inventory.json"
 ```
 
-Check providers, release names and order, namespaces, versions, images, dependencies, ownership and changes to persistent resources. With no site, `just render` and `just images` exercise catalog examples, **not** the minimal plan. A `NO_CHANGES` plan is a stop point, not an uninstall. For a subset, append the same profile or release names to plan, render, images, preflight and the selected delivery command. A filtered plan must still satisfy its dependencies.
+Check providers, release names and order, namespaces, versions, images, dependencies, ownership and changes to persistent resources. With no site, `just render` and `just images` exercise catalog examples, **not** the minimal plan. A `NO_CHANGES` plan is a stop point, not an uninstall.
+
+The examples without selectors cover the **whole plan**. For a stage, append the same profile or release names to `plan`, `render`, `images`, `preflight`, `export` (after its output path), `install` or `manual`, `status` and static `accept`. For example, use `just plan "$SITE" policy` and `just render --site "$SITE" policy` for a selected policy profile. Check prerequisites outside the selection separately. `validate` and `inventory` always cover the site.
 
 ## Preflight and promotion
 
-After credentials and prerequisites for the intended stage are ready, run `just preflight "$SITE"`. This contacts the target. Authorize discovery, version and identity namespace reads, checks of the planned resources and their owners, and relevant route, storage, snapshot and service reads. Review Secret and Helm release access carefully: a read can reveal credentials. Do not broaden permissions or change pins to bypass a failure.
+For GitOps, first confirm an existing Argo CD instance or separately authorize `just bootstrap-argocd "$SITE"` for a managed one. After credentials and prerequisites for the intended stage are ready, run `just preflight "$SITE"`. This contacts the target. Authorize discovery, version and identity namespace reads, checks of the planned resources and their owners, and relevant route, storage, snapshot and service reads. Review Secret and Helm release access carefully: a read can reveal credentials. Do not broaden permissions or change pins to bypass a failure.
 
-- **[Argo CD](argocd.md), default:** reuse an existing instance or separately authorize `just bootstrap-argocd "$SITE"` for a managed one. Export with `just export "$SITE" "$SITE/export"` to a fresh directory. Review and commit **only the export contents** to the designated private repository. Put the approved full commit SHA in `delivery.argocd.revision`, repeat preflight and authorize `just install "$SITE"` for the same scope. Never sync a branch tip or the public source repository.
-- **[Manual](manual.md):** set `delivery.engine: manual` and use `just manual` for the reviewed scope. This is not a recovery shortcut for GitOps-owned resources.
+- **[Argo CD](argocd.md#publish-and-promote), default:** export with `just export "$SITE" "$SITE/export"` to a fresh directory. Have the private publication workflow commit **only the export contents**, preserving unselected releases. Verify the final commit's release manifests against the export. Put its approved full lowercase 40-hex SHA in `delivery.argocd.revision` and stage the trusted, read-only bare snapshot at `$SITE/approved.git` for installation. Repeat preflight and authorize `just install "$SITE"` for the same scope. Never sync a branch tip or the public source repository.
+- **[Manual](manual.md):** choose `delivery.engine: manual` before planning. After approval, use `just manual "$SITE"` for the whole plan or, for example, `just manual "$SITE" policy` for a reviewed policy stage. This is not a recovery shortcut for GitOps-owned resources.
 
-Check `just status "$SITE"` and `just accept "$SITE"`. Review results against the [acceptance gates](../design/core.md#acceptance) and obtain provider evidence for anything not exercised. Active integration tests require [separate authorization](../profiles/test.md). On failure pause the next stage and use the [fallback guide](../runbooks/fallback.md).
+Inspect live `just status "$SITE"` and static `just accept "$SITE"` for the deployed scope, for example `just status "$SITE" policy` and `just accept "$SITE" policy`. For an external test provider, obtain equivalent test evidence. Review results against the [acceptance gates](../design/core.md#acceptance). Active integration tests require [separate authorization](../profiles/test.md). On failure pause the next stage and use the [fallback guide](../runbooks/fallback.md).
 
 ## Collaboration
 

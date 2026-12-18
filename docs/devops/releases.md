@@ -18,7 +18,7 @@ From a connected checkout with the pinned `.mise.toml` tools, Python 3, Docker C
 | `just charts` | Prepare pinned chart archives and dashboard assets. |
 | `just render` and `just images` | Inspect catalog examples and rendered image references, not a particular site's deployment. |
 | `bash .github/scripts/field-pack.sh v0.0.0` | Exercise public packaging and the extracted release. Use a disposable version for local checks. |
-| `bash .github/scripts/site-pack.sh dist/platform-ops-v0.0.0.zip` | Exercise a minimal signed bundle with disposable trust, both architecture declarations and the offline launcher. No registry writes. |
+| `bash .github/scripts/site-pack.sh dist/platform-ops-v0.0.0.zip` | Use the verified public ZIP's manual example and chart cache to build a minimal signed bundle. Exercise disposable trust, both architecture declarations and the offline launcher without registry writes. The ZIP may be renamed. |
 
 Review the [compatibility record](../../compatibility.yaml), schemas, role definitions, dependencies, defaults, hooks, CRDs, images and [offline inputs](bundle.md) together. Update `.github/field-pack.files` for added or removed public inputs. Keep real site files, generated private exports, credentials and licensed materials out of the archive.
 

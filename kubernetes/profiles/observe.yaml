@@ -198,12 +198,10 @@ dashboards:
   modes: [full, light]
   chart: resources
   binding: true
-  needs: [grafana-operator]
+  needs: [grafana-operator, observability]
 alerts:
   namespace: monitoring-system
   modes: [full]
   chart: resources
   binding: true
-  needs: [prometheus-crds]
-  when:
-    database: {database: true}
+  needs: [prometheus-crds, victoria-metrics-k8s-stack]

@@ -12,7 +12,7 @@ Neither ZIP should carry a real site declaration, kubeconfig, tokens, private ke
 
 ## Build for the selected site
 
-`images.txt` and `profiles.json` describe the public catalog. Use `just inventory "$SITE"` for the actual profile-to-image mapping and review `just images --site "$SITE"` alongside the render. Account separately for controller-created workloads, injected images, initialization, hooks, plugins and custom site builds. Validate required worker architectures independently of the Linux operator architecture.
+`images.txt` and `profiles.json` describe the public catalog. Use `just inventory "$SITE"` for the complete site mapping and review `just images --site "$SITE"` alongside the render. `just inventory "$SITE" policy` lists only that workload scope, not delivery or test tools. Include the `argocd` group for GitOps promotion and the `test` group for local acceptance; use the full inventory to stage a managed bootstrap. Account separately for controller-created workloads, injected images, initialization, hooks, plugins and custom site builds. Validate required worker architectures independently of the Linux operator architecture.
 
 Choose `standard`, `minimal`, `full` or `selected` using the [bundle procedure](../devops/bundle.md). An extension must match its approved public base digest; never overlay unrelated versions. Preserve complete image indexes and referenced manifests and layers. Registry import alone does not change workload image names. Verify mirror routing or approved direct references and protect retained digests from garbage collection.
 

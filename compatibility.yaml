@@ -10,7 +10,8 @@ kubernetes:
     storage: storage.k8s.io/v1
     snapshot: snapshot.storage.k8s.io/v1
     networkPolicy: networking.k8s.io/v1
-    permissions: authorization.k8s.io/v1
+    permissions: rbac.authorization.k8s.io/v1
+    accessReview: authorization.k8s.io/v1
 providers: [external, existing, managed]
 engines: [argocd, manual]
 presets:

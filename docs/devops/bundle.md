@@ -111,8 +111,10 @@ repacked ZIP requires a new base approval even if the version label matches.
 Inspect [the lock format](../../schemas/offline-manifest.schema.json) and
 `$payload/offline/manifest.json` before promotion:
 
-- `public_sha256` binds the original ZIP bytes; `public_files_sha256` binds the
-  sorted public file checksums, including generated outputs in the built ZIP.
+- `public_sha256` binds the original ZIP bytes. `public_files_sha256` hashes
+  the checksum lines for files in that public ZIP, sorted by path. It excludes
+  the private payload, which is covered by the manifest's pins and the built
+  bundle's `checksums.sha256`.
 - `controller_arch`, `workload_arches`, `mode`, `requested`, `profiles`,
   `inventory` and `extra_images` record the selection. A null inventory means
   none was supplied. An empty object records an explicitly empty site.

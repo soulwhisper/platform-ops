@@ -12,7 +12,7 @@ from urllib.request import urlopen
 
 import yaml
 
-from planner import CATALOG, ROOT, load
+from planner import CATALOG, ROOT, UniqueMappings, load
 
 CACHE = ROOT.parent / '.cache'
 LOCK = load(ROOT / 'charts.lock.yaml')
@@ -26,7 +26,7 @@ STANDARD = CACHE / 'gateway-api/standard.yaml'
 DUMPER = getattr(yaml, 'CSafeDumper', yaml.SafeDumper)
 
 
-class KubernetesLoader(getattr(yaml, 'CSafeLoader', yaml.SafeLoader)):
+class KubernetesLoader(UniqueMappings, getattr(yaml, 'CSafeLoader', yaml.SafeLoader)):
     """Kubernetes treats an unquoted '=' in a CRD matcher enum as a string."""
 
 
@@ -155,6 +155,17 @@ def omit_null_fields(data):
             omit_null_fields(value)
 
 
+def delegated_rbac(release, obj):
+    # Only the locked controller catalog can delegate namespaced RBAC. Never
+    # infer approval from a chart output or from a private site overlay.
+    if obj['apiVersion'] != 'rbac.authorization.k8s.io/v1' or obj['kind'] not in ('Role', 'RoleBinding'):
+        return False
+    values = CATALOG[release['name']].get('values', {})
+    namespace = obj['metadata']['namespace']
+    return (values.get('scopedRBAC') and namespace == values.get('scopedNamespace') or
+            namespace in values.get('app', {}).get('targetNamespaces', []))
+
+
 def normalize_objects(release, objects, engine):
     for obj in objects:
         kind = obj['kind']
@@ -168,8 +179,13 @@ def normalize_objects(release, objects, engine):
             events = {event.strip() for event in hooks.split(',')}
             if events <= {'pre-delete', 'post-delete', 'pre-rollback', 'post-rollback', 'test', 'test-success'}:
                 continue
-        if kind not in CLUSTER_KINDS and not meta.get('namespace'):
-            meta['namespace'] = release['namespace']
+        if kind not in CLUSTER_KINDS:
+            if not meta.get('namespace'):
+                meta['namespace'] = release['namespace']
+            elif meta['namespace'] != release['namespace'] and not delegated_rbac(release, obj):
+                raise ValueError(f"{release['name']}: unapproved namespace for {kind}/{meta['name']}")
+        elif meta.get('namespace'):
+            raise ValueError(f"{release['name']}: unexpected namespace on cluster resource {kind}/{meta['name']}")
         yield obj
 
 
