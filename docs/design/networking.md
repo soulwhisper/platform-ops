@@ -1,39 +1,30 @@
-# Workload network and HTTPS entry
+# Network and application entry
 
-SKS 1.6 uses Everoute EIC only on VM clusters. The CNI is immutable after
-creation. EIC IPAM needs a **real routed VLAN address pool**: obtain the
-VLAN ID, subnet, gateway, allocated ranges, exclusions, return routes and MTU
-from the network owner. Size for peak Pods plus rollout and failure headroom.
-Do not substitute an arbitrary overlay CIDR. No BGP is required or configured.
-Multus is an option only on Calico VM clusters, not EIC or physical clusters.
+The site provides Pod and Service connectivity, address allocation, DNS, synchronized time, policy enforcement and any load balancer or public entry. Obtain the actual ranges, MTU, return routes, rollout headroom and health-check sources. Check overlap with LAN, VPN, storage and host bridges. Do not assume a particular CNI, VLAN, BGP configuration or controller namespace.
 
-| Example reservation | Contract |
+## Approve flows by source
+
+| Source | Destinations and purpose |
 | --- | --- |
-| `172.19.162.11` | [ops-01](../deployment/ops-01.md) HTTPS services on TCP 443 |
-| `172.19.162.100` | Site DNS TCP/UDP 53 and NTP UDP 123 |
-| SKS API and Service range | Use the existing endpoint, port, CA and addresses supplied by SKS. Cluster DNS is distinct from upstream site DNS. |
-| EIC addresses and Everoute LB VIP | Obtain separate, exclusive allocations from site IPAM. Point application DNS to the VIP, not the API or a node. |
+| Operator host | Approved Kubernetes API and, for GitOps, Argo CD API and private Git. Connected staging alone needs upstream artifact access. |
+| Argo CD | Repo server to private Git; application controller to the authorized Kubernetes API. Establish DNS, trust and repository access before sync. |
+| Worker runtimes | Internal registry, including authentication and redirected blob hosts; verify pulls without a warm cache. |
+| Clients and load balancer | Clients to application HTTPS, health checks and forwarding to approved Services/backends. Do not publish the Kubernetes API as an application VIP. |
+| Selected workloads | Cluster DNS, authorized identity, secret, database, object, telemetry and model endpoints on their negotiated ports. No inference management access. |
 
-Check DHCP exclusions and overlap with LAN, VPN, storage, Docker and Service
-ranges. Agree DFW rules by source, destination and port: operator to SKS API,
-clients to VIP, LB health checks and traffic to approved backends, SKS to
-registry and site dependencies, and authorized applications to the model API
-on HTTPS. Verify both return traffic and denial from an unrelated workload.
-No access to AI management networks is needed.
+Use named sources and destinations, not blanket egress. Include webhook reachability from the API server and return traffic. Obtain both positive connectivity evidence and evidence that unrelated tenants cannot use the path.
 
-## Select one entry per hostname
+## Decide who owns the Gateway
 
-For Everoute 3.6 with LB Adapter 3.0, verify licensed features and the actual
-served API versions. The site owns the LB, adapter, CRDs, classes and VIP.
+The [gateway catalog](../../kubernetes/profiles/gateway.yaml) separates the kgateway controller and its CRDs from the `gateway-entry` binding. Review the actual rendered Gateway, class, listener and certificate reference before letting a managed or existing controller reconcile it. Select the optional `gateway-api` release only if the site delegates the upstream APIs too. Include the data-plane image in disconnected inventory. If a site owner already supplies the Gateway or Ingress, use `gateway.provider: external` under `profiles` and keep only the application route. Do not create another parent with the same address.
 
-- **Gateway API:** reference the existing Gateway and HTTPS listener by
-  namespace and name from an HTTPRoute. Confirm its GatewayClass, hostname,
-  allowed route namespaces and listener TLS Secret with the owner.
-- **Ingress:** set `spec.ingressClassName` to the supplied class and reference
-  a matching TLS Secret in the Ingress namespace. Do not rely on a default class.
+## One entry per hostname
 
-Keep backend Services in the route namespace. Match the application path as
-served. Do not depend on URL Rewrite, weighted canary routing or backend mTLS;
-these are not supported by this baseline. Require a separate design if mandatory.
-Test certificate name, chain, redirects, long-lived streams and protocol support
-from the actual client network before moving DNS.
+`contracts.routing` describes what the application can attach to. It is distinct from choosing a `gateway` provider. Reusing a site's entry does not mean installing its controller. Conversely, installing a controller alone does not allocate a working VIP, certificate or listener.
+
+- **Gateway API** (`mode: gateway`): set the parent `namespace`, `gateway`, `listener` and `domain`. Confirm the served API, GatewayClass, allowed route namespaces, hostname coverage and listener certificate with its owner. Verify Gateway `Programmed` and HTTPRoute `Accepted` and `ResolvedRefs` on the intended parent.
+- **Ingress** (`mode: ingress`): use the approved `ingressClass`, application-namespace `tlsSecret` and provider-required annotations. If the adapter needs a named entry Service, confirm its namespace, type and annotation with the owner. Verify the assigned address and TLS Secret before cutover.
+
+Keep backends in the route namespace. Align the external application URL, callback origins, certificate SANs, DNS record and route hostname. Verify the host header and SNI against the new address **before** changing DNS. Test redirects, paths, streaming, timeouts and any required rewrite, weighting or backend TLS behavior; support differs by controller. Delegate a DNS zone and unique ownership identifier before enabling DNS automation. Static records require none.
+
+Retain the old entry, certificate and DNS values through TTL expiry and connection drain. See [fallback decisions](../runbooks/fallback.md) for failed cutovers.

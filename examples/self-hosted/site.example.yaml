@@ -1,0 +1,45 @@
+---
+apiVersion: platform-ops/v1
+preset: self-hosted
+target:
+  server: https://api.example.internal:6443
+  context: platform
+  identityNamespace: platform-system
+  namespaceUID: '00000000-0000-4000-8000-000000000001'
+  kubeVersion: '1.37.4'
+  architectures: [amd64]
+delivery:
+  argocd:
+    provider: managed
+    ha: true
+    repository: https://git.example.internal/platform/manifests.git
+    server: https://argocd.example.internal
+contracts:
+  routing:
+    mode: gateway
+    namespace: networking-system
+    gateway: applications
+    listener: https
+    tlsSecret: wildcard-apps
+    domain: apps.example.internal
+  storage: {storageClass: standard-rwo, snapshotClass: standard-snapshots}
+enable: [gateway-api, cert-manager]
+values:
+  application-audit: {registry: registry.example.internal, tenant: platform}
+  secret-bindings:
+    server: https://vault.example.internal
+    role: platform-apps
+    remoteKey: apps/platform
+    target: application-credentials
+    keys: [username, password]
+  identity-config:
+    argocd: argocd.example.internal
+    grafana: grafana.example.internal
+    langfuse: langfuse.example.internal
+  application-backup:
+    sourcePVC: application-uploads
+    repository: application-restic
+    schedule: '30 1 * * *'
+  observability:
+    grafanaImage: registry.example.internal/platform/grafana-with-logs:13.4.0
+    probe: https://status.apps.example.internal/health

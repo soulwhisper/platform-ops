@@ -1,0 +1,19 @@
+{{- if eq .Release.Name "identity-config" }}
+{{- $callbacks := dict }}
+{{- range $app, $path := dict "argocd" "/auth/callback" "grafana" "/login/generic_oauth" "langfuse" "/api/auth/callback/authentik" }}
+{{- $host := required (printf "Set %s public hostname" $app) (index $.Values $app) }}
+{{- if not (regexMatch `^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?(:[0-9]+)?$` $host) }}
+{{- fail (printf "Set %s hostname[:port] without path, scheme or wildcards" $app) }}
+{{- end }}
+{{- $_ := set $callbacks $app (printf "https://%s%s" $host $path) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-oidc
+  namespace: {{ .Release.Namespace }}
+data:
+  applications.yaml: |-
+    {{- required "Missing Authentik blueprint" .Values.blueprint | trim | nindent 4 }}
+    context: {{ $callbacks | toJson }}
+{{- end }}

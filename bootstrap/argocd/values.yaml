@@ -1,0 +1,41 @@
+---
+# The site grants workload access separately; never bind the controller to '*/*'.
+createClusterRoles: false
+createAggregateRoles: false
+crds:
+  install: true
+  keep: true
+configs:
+  cm:
+    annotations:
+      platform-ops.io/bootstrap: argocd
+    accounts.platform-delivery: apiKey
+    application.resourceTrackingMethod: annotation
+    application.sync.requireOverridePrivilegeForRevisionSync: true
+    server.rbac.rollback.enforce.enable: true
+    resource.respectRBAC: strict
+    exec.enabled: false
+    users.anonymous.enabled: false
+  rbac:
+    policy.default: ""
+    policy.matchMode: glob
+  params:
+    server.insecure: false
+    reposerver.enable.git.submodule: false
+controller:
+  metrics:
+    enabled: true
+server:
+  service:
+    type: ClusterIP
+repoServer:
+  automountServiceAccountToken: false
+dex:
+  enabled: false
+# This chart always renders the Deployment; do not run the controller.
+applicationSet:
+  replicas: 0
+notifications:
+  enabled: false
+redis-ha:
+  enabled: false

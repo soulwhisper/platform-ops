@@ -1,12 +1,14 @@
-# Prepare ops-01 for operations and recovery
+# Optional standalone site services: ops-01
 
+Skip this example if the site already provides the [required interfaces](../design/contracts.md).
+Nothing in the platform requires this host, its addresses or its products.
 [This Compose example](../../examples/ops-01/compose.yaml) runs on a dedicated
 Ubuntu Server 22.04 host, not in Kubernetes. Start with **8 CPUs, 16 GiB RAM
 and 100 GiB OS storage**. Size data disks separately for repositories, image
 layers, retained backups, temporary imports and growth. One machine is a
 single failure domain. Maintain a second encrypted recovery copy elsewhere,
 including the material needed to recover without this machine or OpenBao.
-Use independent production S3 outside the SKS and ops-01 failure domains.
+Use independent production S3 outside the workload cluster and ops-01 failure domains.
 The Compose S3 endpoint is an example, not that independent copy. Prefer
 existing site DNS and NTP; only run this complete example on a network
 where the site has delegated both addresses and the example zone.
@@ -33,9 +35,9 @@ where the site has delegated both addresses and the example zone.
    Filter published Docker ports at the network boundary or in the Docker
    forwarding path. Allow only site clients; never expose these services to
    the Internet. Keep outbound Internet traffic denied at disconnected sites.
-2. Reserve Docker bridge ranges outside the LAN, VPN, routed EIC VLAN pool
-   and SKS Service networks. Confirm [actual site reservations](../design/networking.md)
-   with the SKS owner before choosing a pool. In particular avoid Docker allocating
+2. Reserve Docker bridge ranges outside the LAN, VPN, Pod address pools
+   and Service networks. Confirm [actual site reservations](../design/networking.md)
+   with the network owner before choosing a pool. In particular avoid Docker allocating
    `172.19.0.0/16` over this LAN. On a new host, one possible Docker daemon
    `default-address-pools` value is `[{"base":"10.240.0.0/16","size":24}]`.
    Check for site conflicts first. Disable swap or use encrypted swap: this
@@ -62,13 +64,13 @@ Do not point either upstream back at `.100`. Provide a local time source even
 offline. Chrony serves clients without changing the host clock; synchronize
 ops-01 itself separately before generating certificates. CoreDNS serves the
 [zone](../../examples/ops-01/dns/example.internal.db). Replace example records
-with approved site records before use; never infer the SKS API from this
+with approved site records before use; never infer the Kubernetes API from this
 zone. Increment the SOA serial on changes. Keep the zone, Caddy names,
 Compose aliases, Forgejo URL and private configuration consistent.
 
 ## Bring in the Compose images
 
-Choose **one** path. These images run the operations host, not SKS workloads.
+Choose **one** path. These images run the operations host, not Kubernetes workloads.
 Import application images separately.
 
 - With approved connectivity, run `docker compose --profile '*' pull`.
@@ -139,7 +141,7 @@ port 80 or an exposed signing API. Authenticate the printed SHA-256 fingerprint
 out of band. Distribute `/opt/apps/step-ca/data/certs/root_ca.crt` over a
 trusted channel to operators and clients before using HTTPS. On site-owned
 Ubuntu hosts install it as `/usr/local/share/ca-certificates/ops-01.crt` and run
-`update-ca-certificates`. Have SKS operators establish registry trust. Never
+`update-ca-certificates`. Have node operators establish registry trust. Never
 bootstrap trust by accepting an unverified download.
 
 `prepare.sh` refuses existing service directories. It creates private inputs

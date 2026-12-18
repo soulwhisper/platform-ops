@@ -7,3 +7,8 @@ yq = "4.54.1"
 jq = "1.8.1"
 kubectl = "1.37.4"
 vendir = "0.47.0"
+argocd = "3.6.6"
+
+[tasks.test-tools]
+description = "Install the optional Linux test profile using the offline release pins"
+run = "uv run --no-project --python 3.14 --with pyyaml==6.0.3 python scripts/acceptance.py tools --bin .cache/test-tools"

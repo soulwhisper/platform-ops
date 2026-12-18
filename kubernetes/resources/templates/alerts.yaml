@@ -1,0 +1,157 @@
+{{- if eq .Release.Name "alerts" }}
+{{- $signals := .Values.signals | default dict }}
+{{- $collect := .Values.collect | default dict }}
+{{- range $name, $value := $signals }}
+{{- if not (and (has $name (list "argo" "certificate" "telemetry" "recovery" "model")) (kindIs "bool" $value)) }}
+{{- fail "Set alerts.signals.{argo,certificate,telemetry,recovery,model} to booleans" }}
+{{- end }}
+{{- end }}
+{{- range $name, $value := $collect }}
+{{- if not (and (has $name (list "argo" "postgres")) (kindIs "bool" $value)) }}
+{{- fail "Set alerts.collect.{argo,postgres} to booleans" }}
+{{- end }}
+{{- end }}
+{{- $project := default "platform" .Values.argoProject }}
+{{- if not (regexMatch `^[a-z0-9][a-z0-9-]*$` $project) }}
+{{- fail "Set alerts.argoProject to the approved project prefix" }}
+{{- end }}
+{{- if $collect.argo }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: platform-argocd
+  labels: {platform-ops/scrape: approved}
+spec:
+  namespaceSelector: {matchNames: [{{ default "argocd" .Values.argoNamespace | quote }}]}
+  selector: {matchLabels: {app.kubernetes.io/component: application-controller}}
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      metricRelabelings:
+        - {sourceLabels: [__name__], regex: 'argocd_app_info|argocd_app_sync_total', action: keep}
+        - {sourceLabels: [project], regex: '{{ $project }}(-.*)?', action: keep}
+        - {regex: '__name__|name|namespace|project|sync_status|health_status|phase|dry_run|instance|job', action: labelkeep}
+---
+{{- end }}
+{{- if $collect.postgres }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cnpg
+  labels: {platform-ops/scrape: approved}
+spec:
+  namespaceSelector: {matchNames: [database-system]}
+  selector: {matchLabels: {cnpg.io/cluster: platform-db}}
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      scheme: https
+      tlsConfig:
+        ca: {configMap: {name: platform-db-ca, key: ca.crt}}
+        serverName: platform-db-rw
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: 'cnpg_collector_up|cnpg_backends_total|barman_cloud_cloudnative_pg_io_last_available_backup_timestamp'
+          action: keep
+---
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-health
+  labels: {platform-ops/rules: approved}
+spec:
+  groups:
+    - name: platform-health
+      interval: 1m
+      rules:
+        - alert: SiteProbeFailed
+          expr: probe_success{job="site-probe"} == 0
+          for: 5m
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'Application HTTPS check failed. See docs/deployment/observability.md#probe-response.'
+        - alert: SiteProbeMissing
+          expr: absent_over_time(probe_success{job="site-probe"}[5m])
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'No application probe samples for five minutes. See docs/deployment/observability.md#probe-response.'
+        {{- if $signals.argo }}
+        - alert: ArgoSyncFailed
+          expr: sum by (project, name) (increase(argocd_app_sync_total{project=~"{{ $project }}(-.*)?",phase=~"Failed|Error",dry_run!="true"}[5m])) > 0
+          labels: {owner: platform-operations, severity: warning}
+          annotations:
+            summary: 'Application sync failed. See docs/deployment/observability.md#delivery-response.'
+        - alert: ArgoAppDrift
+          expr: max by (project, name) (argocd_app_info{project=~"{{ $project }}(-.*)?",sync_status=~"OutOfSync|Unknown"}) == 1
+          for: 30m
+          labels: {owner: platform-operations, severity: warning}
+          annotations:
+            summary: 'Application out of sync for 30 minutes. See docs/deployment/observability.md#delivery-response.'
+        - alert: ArgoAppDegraded
+          expr: max by (project, name) (argocd_app_info{project=~"{{ $project }}(-.*)?",health_status=~"Degraded|Missing|Unknown"}) == 1
+          for: 5m
+          labels: {owner: platform-operations, severity: warning}
+          annotations:
+            summary: 'Application health degraded. See docs/deployment/observability.md#delivery-response.'
+        - alert: ArgoMetricsMissing
+          expr: absent_over_time(argocd_app_info{project=~"{{ $project }}(-.*)?"}[10m])
+          labels: {owner: platform-operations, severity: warning}
+          annotations:
+            summary: 'No Application status samples. See docs/deployment/observability.md#delivery-response.'
+        {{- end }}
+        {{- if $signals.certificate }}
+        - alert: SiteCertificateExpiring
+          expr: probe_ssl_earliest_cert_expiry{job="site-probe"} - time() < 14 * 86400
+          for: 5m
+          labels: {owner: platform-operations, severity: warning}
+          annotations:
+            summary: 'The HTTPS certificate chain expires within 14 days. See docs/deployment/observability.md#probe-response.'
+        {{- end }}
+        {{- if $signals.telemetry }}
+        - alert: TelemetryDeliveryFailed
+          expr: >-
+            sum(increase({__name__=~"otelcol_exporter_send_failed_metric_points(_total)?",job="application-collector"}[5m])) > 0
+            or sum(increase({__name__=~"otelcol_exporter_enqueue_failed_metric_points(_total)?",job="application-collector"}[5m])) > 0
+          labels: {owner: platform-operations, severity: warning}
+          annotations:
+            summary: 'Metric delivery failures recorded. See docs/deployment/observability.md#telemetry-response.'
+        {{- end }}
+        {{- if $signals.recovery }}
+        - alert: BackupStale
+          expr: time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="database-system",pod=~"platform-db-[0-9]+"}) > 26 * 3600
+          labels: {owner: data-operations, severity: critical}
+          annotations:
+            summary: 'No available PostgreSQL backup within 26 hours. See docs/deployment/observability.md#recovery-response.'
+        - alert: BackupMetricsMissing
+          expr: absent_over_time(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="database-system",pod=~"platform-db-[0-9]+"}[15m])
+          labels: {owner: data-operations, severity: warning}
+          annotations:
+            summary: 'No PostgreSQL backup timestamps. See docs/deployment/observability.md#recovery-response.'
+        - alert: VolumeOutOfSync
+          expr: max(volsync_volume_out_of_sync{role="source",obj_namespace="servitor-apps",obj_name="application-files"}) == 1
+          for: 5m
+          labels: {owner: data-operations, severity: warning}
+          annotations:
+            summary: 'Application file replication fell behind. See docs/deployment/observability.md#recovery-response.'
+        {{- end }}
+        {{- if $signals.model }}
+        - alert: ModelProbeFailed
+          expr: probe_success{job="model-probe"} == 0
+          for: 5m
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'Model health endpoint failed. See docs/deployment/observability.md#model-response.'
+        - alert: ModelProbeMissing
+          expr: absent_over_time(probe_success{job="model-probe"}[5m])
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'No model probe samples. See docs/deployment/observability.md#model-response.'
+        - alert: ModelProbeSlow
+          expr: probe_duration_seconds{job="model-probe"} > 2 and probe_success{job="model-probe"} == 1
+          for: 5m
+          labels: {owner: application-operations, severity: warning}
+          annotations:
+            summary: 'Model health endpoint latency exceeds two seconds. See docs/deployment/observability.md#model-response.'
+        {{- end }}
+{{- end }}

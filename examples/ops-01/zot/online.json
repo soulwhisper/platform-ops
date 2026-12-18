@@ -23,8 +23,11 @@
           "urls": ["https://registry-1.docker.io"],
           "content": [
             {"prefix": "library/nginx", "destination": "/docker.io"},
-            {"prefix": "langfuse/langfuse", "destination": "/docker.io"},
-            {"prefix": "langfuse/langfuse-worker", "destination": "/docker.io"},
+            {"prefix": "valkey/valkey", "destination": "/docker.io"},
+            {"prefix": "clickhouse/clickhouse-server", "destination": "/docker.io"},
+            {"prefix": "victoriametrics/victoria-metrics", "destination": "/docker.io"},
+            {"prefix": "victoriametrics/vmalert", "destination": "/docker.io"},
+            {"prefix": "prom/alertmanager", "destination": "/docker.io"},
             {"prefix": "otel/opentelemetry-collector-contrib", "destination": "/docker.io"},
             {"prefix": "chrislusf/seaweedfs", "destination": "/docker.io"},
             {"prefix": "victoriametrics/operator", "destination": "/docker.io"},
@@ -40,6 +43,7 @@
           "content": [
             {"prefix": "cloudnative-pg/cloudnative-pg", "destination": "/ghcr.io"},
             {"prefix": "cloudnative-pg/plugin-barman-cloud", "destination": "/ghcr.io"},
+            {"prefix": "cloudnative-pg/plugin-barman-cloud-sidecar", "destination": "/ghcr.io"},
             {"prefix": "cloudnative-pg/postgresql", "destination": "/ghcr.io"},
             {"prefix": "external-secrets/external-secrets", "destination": "/ghcr.io"},
             {"prefix": "goauthentik/server", "destination": "/ghcr.io"},
@@ -57,6 +61,8 @@
           "urls": ["https://quay.io"],
           "content": [
             {"prefix": "backube/volsync", "destination": "/quay.io"},
+            {"prefix": "argoproj/argocd", "destination": "/quay.io"},
+            {"prefix": "jetstack/cert-manager-acmesolver", "destination": "/quay.io"},
             {"prefix": "jetstack/cert-manager-cainjector", "destination": "/quay.io"},
             {"prefix": "jetstack/cert-manager-controller", "destination": "/quay.io"},
             {"prefix": "jetstack/cert-manager-startupapicheck", "destination": "/quay.io"},
@@ -71,9 +77,54 @@
           "tlsVerify": true
         },
         {
+          "urls": ["https://reg.kyverno.io"],
+          "content": [
+            {"prefix": "kyverno/kyverno", "destination": "/reg.kyverno.io"},
+            {"prefix": "kyverno/kyvernopre", "destination": "/reg.kyverno.io"},
+            {"prefix": "kyverno/kyverno-cli", "destination": "/reg.kyverno.io"},
+            {"prefix": "kyverno/reports-controller", "destination": "/reg.kyverno.io"}
+          ],
+          "onDemand": true,
+          "tlsVerify": true
+        },
+        {
+          "urls": ["https://docker.langfuse.com"],
+          "content": [
+            {"prefix": "langfuse/langfuse", "destination": "/docker.langfuse.com"},
+            {"prefix": "langfuse/langfuse-worker", "destination": "/docker.langfuse.com"}
+          ],
+          "onDemand": true,
+          "tlsVerify": true
+        },
+        {
+          "urls": ["https://gsoci.azurecr.io"],
+          "content": [
+            {"prefix": "giantswarm/silence-operator", "destination": "/gsoci.azurecr.io"}
+          ],
+          "onDemand": true,
+          "tlsVerify": true
+        },
+        {
+          "urls": ["https://ecr-public.aws.com"],
+          "content": [
+            {"prefix": "docker/library/redis", "destination": "/ecr-public.aws.com"},
+            {"prefix": "docker/library/haproxy", "destination": "/ecr-public.aws.com"}
+          ],
+          "onDemand": true,
+          "tlsVerify": true
+        },
+        {
+          "urls": ["https://cr.kgateway.dev"],
+          "content": [
+            {"prefix": "kgateway-dev/kgateway", "destination": "/cr.kgateway.dev"},
+            {"prefix": "kgateway-dev/envoy-wrapper", "destination": "/cr.kgateway.dev"}
+          ],
+          "onDemand": true,
+          "tlsVerify": true
+        },
+        {
           "urls": ["https://registry.k8s.io"],
           "content": [
-            {"prefix": "descheduler/descheduler", "destination": "/registry.k8s.io"},
             {"prefix": "external-dns/external-dns", "destination": "/registry.k8s.io"},
             {"prefix": "kube-state-metrics/kube-state-metrics", "destination": "/registry.k8s.io"}
           ],

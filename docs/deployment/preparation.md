@@ -1,66 +1,24 @@
-# Field preparation checklist
+# Site handoff checklist
 
-Keep the completed checklist in private site records. For each item record the
-owner, version or resource ID, date, result and evidence. Record secret
-references only. A missing requirement blocks the affected capability; it does
-not select an alternative automatically.
+Prepare this private handoff before [deployment](platform.md) and complete the GitOps revision check after export, before promotion. For each selected capability record the owner, version or resource identifier, date, acceptance limits and evidence. Store credential references only. A missing prerequisite blocks its consumer; it does not select a substitute.
 
-## Confirm the workload target
+## Target and permissions
 
-- [ ] Obtain the existing user-facing SKS VM cluster handoff. Independently
-  match the private site `server`, context, `networking-system` namespace UID
-  and `kubeVersion` to the authorized target. Confirm CA trust, least-privilege
-  access, namespace ownership, quotas and available CPU, memory and storage.
-  Stop on mismatch. Never discover targets by probing other clusters.
-- [ ] Check the [decision catalog](../design/stage-2.md) against installed
-  builds, active licenses, compatibility matrices, capacity limits, support
-  contacts and renewal dates. Confirm the SKS lifecycle and recovery owner.
-  Review existing operators, CRDs and webhooks for ownership conflicts.
-- [ ] Confirm [network reservations](../design/networking.md): routed EIC
-  VLAN pool and spare IPs, return paths, MTU, DFW rules, DNS and synchronized
-  time. Obtain the Everoute VIP and either an existing Gateway with an
-  authorized HTTPS listener or a named IngressClass and TLS Secret. Record
-  certificate renewal ownership. No BGP or new network controller is needed.
-- [ ] Obtain matching ELF RWO StorageClass and snapshot details, quotas,
-  attachment limits, expansion and reclaim behavior. Identify an external
-  file service if shared writes are required.
+- [ ] Obtain a scoped, single-context kubeconfig for the existing **workload** cluster. Independently confirm the HTTPS API origin, context, pre-existing identity namespace and UID, numeric Kubernetes patch version and eligible worker architectures. Check CA trust and kubectl client/server skew. A rebuilt cluster or identity namespace requires new approval.
+- [ ] Confirm namespaces, resource quotas, scheduling capacity, failure domains, supported APIs, existing controllers and ownership of CRDs, classes, webhooks and Helm or Argo CD objects. Approve reads separately from writes. Do not assume cluster-admin privileges.
+- [ ] Choose [providers](../design/profiles.md) and a delivery engine. For GitOps, agree the Argo CD owner, scope, private repository, CA chain, credentials, recovery access and approval process. For manual deployment, establish that no reconciler owns the same resources.
 
-Sunmao is a standalone service. Its backend is not visible by default from the
-workload cluster. Installation requires neither Sunmao credentials nor any
-Sunmao connection. For applications that need inference, arrange a separate,
-authorized [model API qualification](../design/stage-2.md#accelerator-acceptance).
+## Required interfaces only
 
-## Stage the field release
+- [ ] Verify [network flows](../design/networking.md), DNS, time, TLS, internal registry trust and uncached pulls. Confirm each published hostname, listener or Ingress class and certificate owner. [ops-01](ops-01.md) is one optional standalone example, not a required host.
+- [ ] Confirm [service contracts](../design/contracts.md): account and Secret keys, issuer and redirect compatibility, database extensions, storage class, topology, quotas, snapshot support, independent object storage and telemetry ownership as applicable.
+- [ ] Confirm application access controls, isolated task runtime, approved egress and backup scope. Qualify [model access](../design/ai-services.md) separately only for consumers that need it. No model credential is required to bootstrap Kubernetes services.
 
-- [ ] Prepare [ops-01](ops-01.md) or equivalent external services. The example
-  uses `172.19.162.11` for HTTPS and `172.19.162.100` for DNS and NTP. Establish
-  trust, scoped registry access, Vault policies and independent emergency access.
-- [ ] Select the approved GitHub revision. Verify the [offline bundle](air-gapped.md)
-  and publish the signed site release through [private Forgejo](ops-01-operations.md).
-  Retain the prior ZIP, signer trust, checksums, private site revision, profile
-  selection and restore points. Name the change and rollback approvers.
-- [ ] Rehearse on a clean operator host without public egress. Verify all tools,
-  charts, dependencies, dashboard assets and image digests, including hooks,
-  init containers and every required platform. Confirm uncached pulls through
-  the approved SKS registry path. Review rendered resources before application.
-- [ ] For selected [shared services](../design/shared-services.md), confirm
-  database and identity dependencies, private secrets, isolated runtime access,
-  telemetry destinations, retention, notification contacts and maintenance windows.
+## Release and recovery
 
-## Prove recovery before accepting state
-
-Agree data loss and restore time limits, retention, encryption, immutability,
-backup schedules and stale-backup escalation. Use independent S3 outside both
-SKS and ops-01 failure domains. Preserve access when cluster identity is down.
-
-| Dataset | Required evidence |
-| --- | --- |
-| SKS infrastructure | Operator-provided recovery record for the deployed version and topology. |
-| Application volumes | Restore an independent backup to a fresh PVC and compare contents. Same-array snapshots alone do not qualify. |
-| PostgreSQL and identity | Restore native backup and WAL to an isolated target at the chosen time; verify a client login. |
-| Releases and operations | Recover signed artifacts, private inputs and service-consistent `/opt/apps/` backups, including Forgejo, Vault and CA recovery material, without public access. |
-
-Record recovered timestamps and elapsed time. Obtain explicit approval for
-active drills. Complete [core acceptance](../design/core.md#acceptance) after
-[deployment](platform.md); use the [fallback runbook](../runbooks/fallback.md)
-only under a separate change decision.
+- [ ] Record the approved public release, private site revision, operator tools, controller CPU architecture and workload image platforms. For [disconnected delivery](air-gapped.md), authenticate the signed site ZIP and rehearse without external network access or preloaded images.
+- [ ] **GitOps only, before each promotion:** have the private repository reviewer verify the final commit's selected release manifests against the [reviewed export](argocd.md#publish-and-promote). Record its approved full lowercase 40-hex commit SHA with the matching site inputs and set `delivery.argocd.revision` in the private site file, outside the export. Do not use a branch, tag or public release SHA.
+- [ ] For a nonempty Argo CD install, [stage the trusted snapshot](argocd.md#publish-and-promote) at `$SITE/approved.git`: a private, read-only bare clone containing the approved commit and its objects, with no credentials or on-demand fetches. Preflight, status and manual delivery do not need it.
+- [ ] Retain previous artifacts, approved manifests, repository history, trust roots and recovery credentials outside the workload failure domain. Confirm independent access when normal SSO is unavailable.
+- [ ] Agree on data loss, restore deadlines, retention and escalation. Obtain infrastructure recovery evidence; restore representative files, database transactions and credentials into isolation under separate authorization. See [data services](../design/data-services.md).
+- [ ] Name change and rollback approvers, the maintenance window and stop conditions. Review [acceptance](../design/core.md#acceptance) before any write. A successful preflight is not deployment approval.

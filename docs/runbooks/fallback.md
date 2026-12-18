@@ -1,61 +1,20 @@
-# Cold fallback decisions
+# Choose a recovery path
 
-No fallback runs automatically. A purchased option is not a running replica
-or a recovery guarantee. The vendor or authorized infrastructure owner performs
-all infrastructure changes. This release targets only the approved user-facing
-SKS workload cluster. A replacement requires a new handoff and explicit target
-approval; this runbook never authorizes a second deployment target.
+No fallback is automatic. A supported substitute is not necessarily installed, synchronized or authorized. Identify the affected transaction and its owner, confirm the target and last accepted revision, then compare actual health, dependencies and data age with the agreed service limits. Keep the first failure and timestamp. A timeout is an unknown outcome: inspect the live state before retrying.
 
-## Before a switch
+For Git-backed recovery, keep promotions frozen until the private Git reviewer verifies the approved **full lowercase 40-hex commit SHA** and its release manifests against the archived export and matching private site inputs. If the desired state changed, [re-export and review a new commit](argocd-recovery.md#3-resume-or-roll-back-one-stage-at-a-time). Pin the approved SHA in `delivery.argocd.revision` and [stage its private snapshot](../deployment/argocd.md#publish-and-promote) at `$SITE/approved.git` before installation. A branch, tag or abbreviated SHA is not a recovery point.
 
-1. Record the failure, affected clients, owner, recovery deadline and acceptable
-   data loss. Obtain explicit change and rollback authorization. Confirm the
-   exact version, license, support, capacity, network paths, offline assets and
-   last successful drill for the chosen path. If evidence is missing, escalate
-   rather than activating it.
-2. Save the signed field release, private configuration, current endpoints,
-   DNS TTLs, certificate references and independent recovery points. Rehearse
-   with isolated traffic. Agree a rollback deadline and measurable acceptance
-   limits before directing clients to a replacement.
-3. For stateful moves, fence writers, complete the final copy and verify it
-   before reopening writes. Never operate two writers. After new writes,
-   rollback requires reconciliation or a tested reverse migration. If neither
-   is possible, stop and escalate the data-loss decision; do not simply repoint.
-
-## Vendor-managed infrastructure paths
-
-| Trigger and alternative | Prerequisites and switch | Rollback |
+| Symptom | First read-only checks | Authorized path |
 | --- | --- | --- |
-| EIC unsuitable for required topology → Calico | SKS 1.6 EIC is VM-only and CNI is immutable. Vendor provisions a separate supported replacement with non-overlapping ranges and equivalent isolation. Multus requires Calico on VMs. Validate Service traffic, DFW or equivalent policy, data and entry before approved migration. | Retain the original cluster and routes. Reconcile data, return clients to the old VIP and verify isolation. Never swap CNI in place. |
-| Everoute LB unavailable → MetalLB and Contour | Vendor reserves a distinct L2 pool outside DHCP, confirms ARP reachability, dedicated IngressClass, TLS and DFW policy. No BGP. Test the new VIP with the actual hostname, health checks, streams and failover; switch DNS after acceptance. | Restore the original entry and DNS, verify HTTPS through Everoute and wait for TTL and connections to drain before withdrawing the alternative. |
-| ELF VM RWO unsuitable → ZBS CSI | Vendor confirms supported nodes, iSCSI initiators, storage network, access controls and attachment limits. No filesystem RWX. Provision new volumes, restore data, compare contents and move consumers; never relabel existing PVCs. | Fence new writes, reconcile changes and remount retained ELF volumes with the previous configuration. |
-| Zot or Forgejo image distribution unavailable → vendor registry | Vendor provides a licensed private project, CA trust and scoped access. Import all platforms from the independent archive, verify digests and uncached pulls, then approve new image paths in a signed site release. This does not replace Forgejo Releases. | Restore previous registry access and signed image references. Verify fresh pulls before revoking temporary access. |
+| Wrong target, unexpected owner or failed signature | Compare independent identity pins, resource tracking, signer and archive digest | Stop. Obtain a new handoff or verified artifact. Do not disable validation or try another cluster. |
+| Private Git, registry or distribution unavailable | Distinguish DNS, trust, authentication, missing Git revision, missing image platform and damaged archive | Hold promotions. Restore the exact revision and OCI graph from retained copies. Verify fresh pulls in isolation before reopening rollouts. |
+| Argo CD unavailable or drift unexplained | Check controller and repo access, last operation, revision, health and active writers | Prefer [control-plane recovery](argocd-recovery.md). Consider [temporary takeover](manual-takeover.md) only if the service cannot wait. |
+| Failure follows a rollout | Compare old and new manifests, events, migration status, readiness and consumer results | Pause dependent stages; use [upgrade and rollback](upgrade-rollback.md). |
+| Certificate, secret or sign-in failure | Check chain, expiry, issuer, callback, binding status and client reload without printing credentials | Use independent recovery access and [rotation guidance](secret-rotation.md); never disable TLS or authorization. |
+| Storage, database or backup failure | Check writer location, mounts, latest recoverable point and restore evidence | Preserve volumes and archives. Escalate to the data owner; do not initialize empty storage or promote another writer. |
+| Model API unavailable | Check client DNS, trust, alias, authorization, quota and provider status | Suspend affected features. Qualify a replacement through the [same API checks](../design/ai-services.md). No public failover or backend access. |
+| Existing capability no longer fits | Compare ownership, capacity, APIs, isolation and recovery guarantees | Qualify [alternatives](../design/enterprise-alternatives.md) and schedule a [provider migration](provider-migration.md). |
 
-## Standalone Sunmao service paths
+For an entry outage, test a separately approved VIP with the real hostname and certificate before changing DNS. Preserve the old route until caches and connections drain. Network, CSI or cluster changes belong to infrastructure operators; do not swap a CNI in place or relabel a PVC to move data.
 
-The default access boundary hides the backend from user-facing SKS. The
-underlying Kubernetes distribution and topology are not assumed. These are
-vendor service decisions, never installation steps or infrastructure probes.
-No backend kubeconfig, SSH, driver work, internal diagnostics or component
-changes by application operators, even during an outage.
-
-| Trigger and alternative | Prerequisites and switch | Rollback |
-| --- | --- | --- |
-| AI management service recovery → vendor-managed bundled Kubernetes option | Require vendor confirmation of a supported recovery arrangement, continuity of tenant policy and model versions, and recovery evidence. Vendor restores service behind the approved API. Resume clients only after authorized HTTPS acceptance. | Vendor restores the previous service path. Retest the last accepted API; suspend inference if unavailable. |
-| Accelerator unsupported or capacity exhausted → separate vendor compute | Require documented hardware qualification, isolation, entitlement and spare capacity. Vendor selects the supported standalone or separate compute environment. Repeat [hardware and API acceptance](../design/stage-2.md#accelerator-acceptance) before approving traffic. | Vendor returns service to the last qualified capacity. Verify model identity, quality and latency or hold requests. |
-| Model unavailable → approved private model endpoint | Require equivalent data policy, model contract, quota and trust. Vendor changes routing behind the authorized API; test with non-sensitive fixtures. No automatic public route. | Restore the previous approved model mapping and repeat the same API checks. |
-
-## Application alternatives and closure
-
-If enterprise identity is unavailable, use tested emergency access. Switch to
-an approved Authentik deployment only after verifying account mapping, roles,
-redirects and recovery; restore the original issuer and revoke temporary
-sessions on return. If external telemetry cannot meet retention requirements,
-size and validate [local observability](../deployment/observability.md) before
-redirecting collection. Restore the original destination and verify freshness
-without duplicate collection on return.
-
-Abort on failed isolation, integrity, authentication or agreed service limits.
-Repeat the affected [acceptance checks](../design/core.md#acceptance), preserve
-sanitized results and record timestamps, data age and the active configuration.
-Retire old resources only after the rollback window and explicit approval.
+Before any switch, record impact, loss and downtime limits, rollback criteria and approvers. Obtain specific authorization for disruptive action. Abort on lost isolation, uncertain writers, failed integrity or authentication, or exceeded limits. Repeat the affected [acceptance checks](../design/core.md#acceptance), record what remains unverified and identify the single active owner before closing.

@@ -1,0 +1,11 @@
+---
+apiVersion: platform-ops/v1
+preset: minimal
+# Replace all pins before enabling a workload. No service is installed here.
+target:
+  server: https://api.example.internal:6443
+  context: platform
+  identityNamespace: platform-system
+  namespaceUID: '00000000-0000-4000-8000-000000000001'
+  kubeVersion: '1.37.4'
+  architectures: [amd64]

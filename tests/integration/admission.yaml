@@ -1,0 +1,40 @@
+---
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: application-admission
+spec:
+  namespaceTemplate:
+    metadata:
+      labels:
+        platform-ops/policy: audit
+  timeouts:
+    assert: 1m
+    cleanup: 2m
+  steps:
+    - name: enforce-only-in-the-ephemeral-namespace
+      try:
+        - create:
+            file: policy.yaml
+        - assert:
+            resource:
+              apiVersion: policies.kyverno.io/v1
+              kind: NamespacedValidatingPolicy
+              metadata:
+                name: application-security
+              status:
+                conditionStatus:
+                  ready: true
+    - name: allow-compliant-pod
+      try:
+        - create:
+            file: compliant.yaml
+            dryRun: true
+    - name: reject-host-pid-for-the-expected-reason
+      try:
+        - create:
+            file: host-pid.yaml
+            dryRun: true
+            expect:
+              - check:
+                  (contains(to_string($error), 'Application Pods must meet Pod Security Baseline')): true

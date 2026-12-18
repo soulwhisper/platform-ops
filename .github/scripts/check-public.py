@@ -9,7 +9,7 @@ import subprocess
 
 # Direct runtime pins must be installable from the disconnected wheel set.
 assets = json.loads(Path('scripts/offline/assets.json').read_text())
-for package, version in re.findall(r'(pyyaml)==([\d.]+)', Path('justfile').read_text()):
+for package, version in re.findall(r'(pyyaml|fastjsonschema)==([\d.]+)', Path('justfile').read_text()):
     prefix = f"wheels/{package.replace('-', '_')}-{version}-"
     if not any(path.startswith(prefix) for path in assets):
         raise SystemExit(f'Offline wheels do not match {package}=={version}')
@@ -42,7 +42,10 @@ for mode in ('offline', 'online'):
             if not mount.get('read_only') and not Path(mount['source']).resolve().is_relative_to('/opt/apps'):
                 raise SystemExit(f'{name}: writable mounts must live under /opt/apps/')
 
-for line in Path('.github/field-pack.files').read_text().splitlines():
+paths = Path('.github/field-pack.files').read_text().splitlines()
+if len(paths) != len(set(paths)):
+    raise SystemExit('Duplicate field pack input')
+for line in paths:
     path = Path(line)
     if path.is_absolute() or '..' in path.parts or path.resolve() != Path.cwd() / path:
         raise SystemExit(f'Unsafe public file: {path}')
@@ -50,11 +53,17 @@ for line in Path('.github/field-pack.files').read_text().splitlines():
             or 'kubeconfig' in path.name.lower() or path.suffix.lower() in
             {'.key', '.pem', '.p12', '.pptx', '.pdf', '.lic', '.token'}):
         raise SystemExit(f'Private path: {path}')
-    text = path.read_text()
+    if path.suffix == '.gz':
+        import gzip
+        text = gzip.decompress(path.read_bytes()).decode()
+    else:
+        text = path.read_text()
     if re.search(r'-----BEGIN [^\n]*PRIVATE KEY-----|^\s*client-key-data:\s*\S', text, re.M):
         raise SystemExit(f'Private key in {path}')
     if path.suffix == '.md':
         for link in re.findall(r'\]\(([^)\s]+)\)', text):
             target = link.split('#')[0]
-            if target and '://' not in target and not (path.parent / target).exists():
-                raise SystemExit(f'{path}: missing {target}')
+            if target and '://' not in target:
+                resolved = (path.parent / target).resolve().relative_to(Path.cwd())
+                if not resolved.exists() or resolved.is_file() and str(resolved) not in paths:
+                    raise SystemExit(f'{path}: missing field pack link {target}')

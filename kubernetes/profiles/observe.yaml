@@ -1,0 +1,207 @@
+---
+# A site uses one mode. Existing providers get only the compatible configuration CRs.
+prometheus-crds: {namespace: monitoring-system, modes: [full]}
+victoria-metrics-operator:
+  namespace: monitoring-system
+  modes: [full]
+  needs: [prometheus-crds, cert-manager]
+  values:
+    watchNamespaces: [monitoring-system]
+    admissionWebhooks: {certManager: {enabled: true}}
+    operator:
+      disable_prometheus_converter: false
+      enable_converter_ownership: true
+      prometheus_converter_add_argocd_ignore_annotations: true
+node-exporter:
+  namespace: monitoring-system
+  modes: [full]
+  needs: [prometheus-crds]
+  optional: true
+  values:
+    prometheus:
+      monitor: {enabled: true, additionalLabels: {platform-ops/scrape: approved}}
+kube-state-metrics:
+  namespace: monitoring-system
+  modes: [full]
+  needs: [prometheus-crds]
+  optional: true
+  values:
+    prometheus:
+      monitor: {enabled: true, additionalLabels: {platform-ops/scrape: approved}}
+smartctl-exporter:
+  namespace: monitoring-system
+  modes: [full]
+  needs: [prometheus-crds]
+  optional: true
+  values:
+    serviceMonitor: {enabled: true, extraLabels: {platform-ops/scrape: approved}}
+webhook-relay:
+  namespace: monitoring-system
+  modes: [full]
+  values:
+    fullnameOverride: webhook-relay
+    auth: {existingSecret: relay-token}
+    envFrom: [{secretRef: {name: relay-target}}]
+    config:
+      targets:
+        site:
+          apprise: {url: '{{ env "NOTIFICATION_URL" }}'}
+      routes:
+        alertmanager:
+          target: site
+          title: '{{ .payload.status }}: {{ .payload.commonLabels.alertname }}'
+          message: '{{ .payload.commonAnnotations.summary }}'
+victoria-metrics-k8s-stack:
+  namespace: monitoring-system
+  modes: [full]
+  needs: [victoria-metrics-operator, webhook-relay]
+  # The operator creates these Pods from the stack CRs, not Helm Pod specs.
+  images:
+    - docker.io/victoriametrics/victoria-metrics:v1.158.0
+    - docker.io/victoriametrics/vmagent:v1.158.0
+    - docker.io/victoriametrics/vmalert:v1.158.0
+    - docker.io/prom/alertmanager:v0.35.0
+    - docker.io/victoriametrics/operator:config-reloader-v0.76.0
+  values:
+    fullnameOverride: core
+    victoria-metrics-operator: {enabled: false}
+    prometheus-node-exporter: {enabled: false, vmScrape: {enabled: false}}
+    kube-state-metrics: {enabled: false, vmScrape: {enabled: false}}
+    grafana: {enabled: false}
+    syncJob: {enabled: false}
+    defaultDashboards: {enabled: false}
+    defaultRules: {enabled: false}
+    kubelet: {enabled: false}
+    kubeApiServer: {enabled: false}
+    kubeDns: {enabled: false}
+    coreDns: {enabled: false}
+    kubeProxy: {enabled: false}
+    kubeScheduler: {enabled: false}
+    kubeControllerManager: {enabled: false}
+    kubeEtcd: {enabled: false}
+    vmagent:
+      spec:
+        selectAllByDefault: false
+        serviceScrapeSelector: {matchLabels: {platform-ops/scrape: approved}}
+        podScrapeSelector: {matchLabels: {platform-ops/scrape: approved}}
+    vmalert:
+      spec:
+        evaluationInterval: 1m
+        selectAllByDefault: false
+        ruleSelector: {matchLabels: {platform-ops/rules: approved}}
+    alertmanager:
+      # Avoid generating a Secret in the release; the controller mounts relay-token.
+      config: null
+      spec:
+        selectAllByDefault: false
+        secrets: [relay-token]
+        configRawYaml: |
+          route: {receiver: relay, group_by: [cluster, owner, alertname]}
+          receivers:
+            - name: relay
+              webhook_configs:
+                - url: http://webhook-relay:8080/hooks/alertmanager
+                  send_resolved: true
+                  http_config:
+                    authorization: {credentials_file: /etc/vm/secrets/relay-token/token}
+silence-operator:
+  namespace: monitoring-system
+  modes: [full]
+  needs: [victoria-metrics-k8s-stack]
+  optional: true
+  values:
+    alertmanagerAddress: http://vmalertmanager-core:9093
+    networkPolicy: {enabled: false}
+victoria-logs-single:
+  namespace: monitoring-system
+  modes: [full]
+  values:
+    vector: {enabled: false}
+    server: {fullnameOverride: victoria-logs, retentionPeriod: 14d}
+victoria-metrics-agent:
+  namespace: monitoring-system
+  modes: [forward]
+  site: true
+  writePath: /api/v1/write
+  values:
+    deployment: {spec: {strategy: {type: Recreate}}}
+    rbac: {create: false}
+    serviceAccount: {automountToken: false}
+    config: {scrape_configs: [], useTpl: false}
+victoria-logs-collector:
+  namespace: monitoring-system
+  modes: [full, forward]
+  optional: true
+  writePath: /insert/native
+  values:
+    collector:
+      includePodLabels: false
+      includePodAnnotations: false
+      excludeFilter: 'NOT (kubernetes.pod_namespace:=servitor-apps AND kubernetes.pod_labels.platform-ops/logs:=approved)'
+  when:
+    full: {remoteWrite: [{url: 'http://victoria-logs:9428'}]}
+blackbox-exporter:
+  namespace: monitoring-system
+  modes: [full, light]
+  values:
+    fullnameOverride: blackbox-exporter
+    config:
+      modules:
+        http_2xx:
+          http: {follow_redirects: false, fail_if_not_ssl: true}
+grafana-operator:
+  namespace: monitoring-system
+  modes: [full, light]
+  values:
+    namespaceScope: true
+    rbac: {useClusterRole: false}
+observability:
+  namespace: monitoring-system
+  modes: [full, light]
+  chart: resources
+  needs: [grafana-operator, blackbox-exporter]
+  site: true
+  when:
+    full: {full: true}
+opentelemetry-collector:
+  namespace: monitoring-system
+  modes: [full, light]
+  needs: [observability]
+  values:
+    fullnameOverride: application-collector
+    image: {repository: otel/opentelemetry-collector-contrib}
+    mode: deployment
+    replicaCount: 1
+    rollout: {strategy: Recreate}
+    configMap: {create: false, existingName: application-collector}
+    annotations: {reloader.stakater.com/auto: 'true'}
+    serviceAccount: {automountServiceAccountToken: false}
+    resources: {limits: {memory: 512Mi}}
+    ports:
+      otlp: {enabled: false}
+      jaeger-compact: {enabled: false}
+      jaeger-thrift: {enabled: false}
+      jaeger-grpc: {enabled: false}
+      zipkin: {enabled: false}
+    networkPolicy:
+      enabled: true
+      allowIngressFrom:
+        - namespaceSelector: {matchLabels: {platform-ops/metrics: approved}}
+          podSelector: {matchLabels: {platform-ops/metrics: approved}}
+  when:
+    light:
+      extraEnvs:
+        - name: METRICS_WRITE_TOKEN
+          valueFrom: {secretKeyRef: {name: app-metrics-writer, key: token}}
+dashboards:
+  namespace: monitoring-system
+  modes: [full, light]
+  chart: resources
+  binding: true
+  needs: [grafana-operator, observability]
+alerts:
+  namespace: monitoring-system
+  modes: [full]
+  chart: resources
+  binding: true
+  needs: [prometheus-crds, victoria-metrics-k8s-stack]

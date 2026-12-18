@@ -1,15 +1,18 @@
 {
   "tools/helm.tar.gz": {
+    "binary": "linux-{arch}/helm",
     "url": "https://get.helm.sh/helm-v{helm}-linux-{arch}.tar.gz",
     "amd64": "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656",
     "arm64": "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637"
   },
   "tools/helmfile.tar.gz": {
+    "binary": "helmfile",
     "url": "https://github.com/helmfile/helmfile/releases/download/v{helmfile}/helmfile_{helmfile}_linux_{arch}.tar.gz",
     "amd64": "8508bb7791ec5e934810f41f5d4919677819723499153245d182294c103ba563",
     "arm64": "4cc00f45bfab617804d442c157e9c1cf302ec762508316d2108e501717390aec"
   },
   "tools/just.tar.gz": {
+    "binary": "just",
     "url": "https://github.com/casey/just/releases/download/{just}/just-{just}-{cpu}-unknown-linux-musl.tar.gz",
     "amd64": "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e",
     "arm64": "23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d"
@@ -34,10 +37,49 @@
     "amd64": "b2450ad4ed69ed668ffc168d1b9e0b1371ac038e3d645eed3858791bf828909c",
     "arm64": "90c8a33161b1a137152fa62baf3fccfb018891a474545f8230df09d7de85c2df"
   },
+  "tools/argocd": {
+    "profile": "argocd",
+    "url": "https://github.com/argoproj/argo-cd/releases/download/v3.6.6/argocd-linux-{arch}",
+    "amd64": "7d501846c7fadf6e2cd3d077fb522f5464f9000b795c0530a154ed080dba8a51",
+    "arm64": "00f13d0d5d84b8c9652613573027a19f9034dc6a8fc98c8113df3d4919de7027"
+  },
+  "tools/kubeconform.tar.gz": {
+    "profile": "test",
+    "binary": "kubeconform",
+    "url": "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-{arch}.tar.gz",
+    "amd64": "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883",
+    "arm64": "1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87"
+  },
+  "tools/kyverno.tar.gz": {
+    "profile": "test",
+    "binary": "kyverno",
+    "url": "https://github.com/kyverno/kyverno/releases/download/v1.20.0/kyverno-cli_v1.20.0_linux_{kyverno_arch}.tar.gz",
+    "amd64": "06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2",
+    "arm64": "7d002205369f8ebb8a5570efb6a1bfc4fa02e67ca74d6d8cf2f27783e0e54759"
+  },
+  "tools/vmalert-tool.tar.gz": {
+    "profile": "test",
+    "binary": "vmalert-tool-prod",
+    "url": "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.158.0/vmutils-linux-{arch}-v1.158.0.tar.gz",
+    "amd64": "1da7a2f0011b1ef80dce5b5fd58e5b1d9f864088802785ba63b7d92f950b5334",
+    "arm64": "f7f397cc13a1e7da64acf979ee78efd446d87ecc9a3988451317c3481c590b72"
+  },
+  "tools/chainsaw.tar.gz": {
+    "profile": "test",
+    "binary": "chainsaw",
+    "url": "https://github.com/kyverno/chainsaw/releases/download/v0.2.15/chainsaw_linux_{arch}.tar.gz",
+    "amd64": "295d226c89f126c0a97775d364be149f47a810c8a3f9829ee410583d0c1abe3c",
+    "arm64": "fecf5f3ea74d11da2cd5d95a4c016d5d2543cbc4844ce21adf5e727e7ffd9e44"
+  },
   "tools/python.tar.gz": {
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10%2B20261201-{cpu}-unknown-linux-gnu-install_only_stripped.tar.gz",
     "amd64": "5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589",
     "arm64": "c621a9b25eeca6cd6f5d0d7c5b555c3a5d6035703986b0e14625cc181e83a34c"
+  },
+  "wheels/fastjsonschema-2.21.2-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/cb/a8/20d0723294217e47de6d9e2e40fd4a9d2f7c4b6ef974babd482a59743694/fastjsonschema-2.21.2-py3-none-any.whl",
+    "amd64": "1c797122d0a86c5cace2e54bf4e819c36223b552017172f32c5c024a6b77e463",
+    "arm64": "1c797122d0a86c5cace2e54bf4e819c36223b552017172f32c5c024a6b77e463"
   },
   "wheels/pyyaml-6.0.3-cp314-cp314-manylinux2014_{cpu}.manylinux_2_17_{cpu}.manylinux_2_28_{cpu}.whl": {
     "amd64": "c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5",

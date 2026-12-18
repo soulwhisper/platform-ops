@@ -1,0 +1,56 @@
+---
+kyverno:
+  namespace: policy-system
+  values:
+    # Storage-version migration is an explicit upgrade operation, never a sync hook.
+    crds:
+      migration: {enabled: false}
+    # Webhook retirement is a separate, authorized operation, not a sync hook.
+    webhooksCleanup: {enabled: false}
+    config:
+      webhooks:
+        namespaceSelector:
+          matchExpressions:
+            - {key: platform-ops/policy, operator: In, values: [audit]}
+            - {key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, kube-public, kube-node-lease]}
+    rbac:
+      roles:
+        aggregate: {admin: false, view: false}
+    # Validation and reports only. Do not grant background mutation or cleanup.
+    backgroundController: {enabled: false}
+    cleanupController: {enabled: false}
+    reportsController:
+      rbac:
+        clusterRole:
+          extraResources:
+            - apiGroups: ['']
+              resources: [pods/ephemeralcontainers]
+application-audit:
+  namespace: servitor-apps
+  chart: resources
+  binding: true
+  site: true
+  needs: [kyverno]
+application-network:
+  namespace: servitor-apps
+  chart: resources
+  binding: true
+  optional: true
+  values:
+    ingress:
+      - from:
+          - podSelector: {}
+application-quota:
+  namespace: servitor-apps
+  chart: resources
+  binding: true
+  optional: true
+  values:
+    hard:
+      pods: '40'
+      requests.cpu: '8'
+      requests.memory: 16Gi
+      limits.cpu: '16'
+      limits.memory: 32Gi
+    defaultRequest: {cpu: 100m, memory: 128Mi}
+    defaultLimit: {cpu: '1', memory: 1Gi}

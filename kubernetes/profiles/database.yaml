@@ -1,0 +1,30 @@
+---
+cloudnative-pg:
+  namespace: database-system
+plugin-barman-cloud:
+  namespace: database-system
+  optional: true
+  needs: [cloudnative-pg, cert-manager]
+  images: [ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0]
+postgres:
+  namespace: database-system
+  binding: true
+  chart: resources
+  optional: true
+  site: true
+  needs: [cloudnative-pg, plugin-barman-cloud]
+# Explicit single-node services; an existing or external provider owns its own storage.
+valkey:
+  namespace: database-system
+  chart: resources
+  optional: true
+  site: true
+  values:
+    image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+clickhouse:
+  namespace: database-system
+  chart: resources
+  optional: true
+  site: true
+  values:
+    image: clickhouse/clickhouse-server:26.8.68.13@sha256:9205f6c71a82f334da021f0cabfd8cfab1bdb0e5c249d36dbfc6d99f3801bceb

@@ -9,6 +9,7 @@
     ".mise.toml",
     "examples/ops-01/*.yaml",
     "kubernetes/charts.lock.yaml",
+    "kubernetes/locks/*.yaml",
     "justfile"
   ],
   "docker-compose": {

@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Release catalog for one capability",
+  "type": "object", "minProperties": 1,
+  "propertyNames": {"$ref": "#/definitions/name"},
+  "additionalProperties": {
+    "type": "object", "required": ["namespace"], "additionalProperties": false,
+    "properties": {
+      "namespace": {"$ref": "#/definitions/namespace"}, "chart": {"enum": ["resources", "gateway-api"]},
+      "binding": {"type": "boolean"}, "site": {"type": "boolean"}, "optional": {"type": "boolean"},
+      "modes": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["full", "light", "forward"]}},
+      "needs": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/definitions/name"}},
+      "when": {"type": "object", "additionalProperties": {"type": "object"}},
+      "values": {"type": "object"}, "writePath": {"type": "string", "pattern": "^/[a-z0-9/]+$"},
+      "images": {"type": "array", "items": {"$ref": "#/definitions/reference"}}
+    }
+  },
+  "definitions": {
+    "name": {"type": "string", "maxLength": 53, "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$"},
+    "namespace": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
+    "reference": {
+      "type": "string",
+      "description": "Versioned or digest-pinned image; Docker short names are normalized during collection.",
+      "pattern": "^(?:[a-z0-9]+(?:[.-][a-z0-9]+)*(?::[0-9]+)?/|(?![^/.:]*[.:][^/]*/|localhost/))[a-z0-9]+(?:(?:[._/]|__|-+)[a-z0-9]+)*(?::(?!latest$)[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}(?:@sha256:[0-9a-f]{64})?|@sha256:[0-9a-f]{64})$"
+    }
+  }
+}

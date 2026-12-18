@@ -1,0 +1,109 @@
+---
+version: 1
+metadata:
+  name: Platform OIDC applications
+  labels:
+    blueprints.goauthentik.io/instantiate: 'true'
+entries:
+  - model: authentik_core.group
+    id: argocd-readers
+    identifiers: {name: platform-argocd-readers}
+  - model: authentik_core.group
+    id: grafana-viewers
+    identifiers: {name: platform-grafana-viewers}
+  - model: authentik_core.group
+    id: langfuse-users
+    identifiers: {name: platform-langfuse-users}
+  - model: authentik_providers_oauth2.scopemapping
+    id: platform-profile
+    identifiers: {name: Platform OIDC profile}
+    attrs:
+      scope_name: profile
+      description: Platform login and application roles
+      expression: |
+        roles = {
+            'platform-argocd-readers': 'reader',
+            'platform-grafana-viewers': 'viewer',
+            'platform-langfuse-users': 'user',
+        }
+        groups = [g.name for g in request.user.groups.all() if g.name in roles]
+        return {
+            'name': request.user.name,
+            'preferred_username': request.user.username,
+            'groups': groups,
+            'roles': [roles[group] for group in groups],
+        }
+  - model: authentik_providers_oauth2.oauth2provider
+    id: argocd-provider
+    identifiers: {name: Platform Argo CD}
+    attrs: &provider
+      client_type: confidential
+      grant_types: [authorization_code]
+      issuer_mode: per_provider
+      include_claims_in_id_token: true
+      authentication_flow: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-explicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !KeyOf platform-profile
+      client_id: platform-argocd
+      client_secret: !Env PLATFORM_ARGOCD_CLIENT_SECRET
+      redirect_uris:
+        - {matching_mode: strict, redirect_uri_type: authorization, url: !Context argocd}
+  - model: authentik_core.application
+    id: argocd
+    identifiers: {slug: platform-argocd}
+    attrs:
+      name: Platform Argo CD
+      provider: !KeyOf argocd-provider
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf argocd
+      group: !KeyOf argocd-readers
+      order: 0
+  - model: authentik_providers_oauth2.oauth2provider
+    id: grafana-provider
+    identifiers: {name: Platform Grafana}
+    attrs:
+      <<: *provider
+      client_id: platform-grafana
+      client_secret: !Env PLATFORM_GRAFANA_CLIENT_SECRET
+      redirect_uris:
+        - {matching_mode: strict, redirect_uri_type: authorization, url: !Context grafana}
+  - model: authentik_core.application
+    id: grafana
+    identifiers: {slug: platform-grafana}
+    attrs:
+      name: Platform Grafana
+      provider: !KeyOf grafana-provider
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf grafana
+      group: !KeyOf grafana-viewers
+      order: 0
+  - model: authentik_providers_oauth2.oauth2provider
+    id: langfuse-provider
+    identifiers: {name: Platform Langfuse}
+    attrs:
+      <<: *provider
+      client_id: platform-langfuse
+      client_secret: !Env PLATFORM_LANGFUSE_CLIENT_SECRET
+      redirect_uris:
+        - {matching_mode: strict, redirect_uri_type: authorization, url: !Context langfuse}
+  - model: authentik_core.application
+    id: langfuse
+    identifiers: {slug: platform-langfuse}
+    attrs:
+      name: Platform Langfuse
+      provider: !KeyOf langfuse-provider
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf langfuse
+      group: !KeyOf langfuse-users
+      order: 0

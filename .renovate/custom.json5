@@ -4,7 +4,7 @@
     {
       "customType": "regex",
       "description": "Propose OCI chart versions for testing; reviewers must refresh archive hashes",
-      "managerFilePatterns": ["/^kubernetes/charts\\.lock\\.yaml$/"],
+      "managerFilePatterns": ["/^kubernetes/(charts\\.lock|locks/[^/]+)\\.yaml$/"],
       "matchStrings": [
         "chart: oci://(?<depName>[^\\s]+)\\s+version: \"(?<currentValue>[^\"\\s]+)\""
       ],
@@ -15,7 +15,7 @@
       "customType": "regex",
       "managerFilePatterns": ["/^justfile$/"],
       "matchStrings": [
-        "(?<depName>pyyaml)==(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "(?<depName>pyyaml|fastjsonschema)==(?<currentValue>\\d+\\.\\d+\\.\\d+)",
         "(?<depName>yamllint)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
       ],
       "datasourceTemplate": "pypi"

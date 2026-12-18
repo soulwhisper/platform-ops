@@ -15,10 +15,6 @@ cloudnative-pg:
   chart: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg
   version: "0.30.0"
   sha256: 993da831f6ef8dd38b8d22da88a4c21fc4d5a520c02a1ceee4cde4f593e77c3c
-descheduler:
-  chart: oci://ghcr.io/home-operations/charts-mirror/descheduler
-  version: "0.37.0"
-  sha256: 08563760c0bf0f113f7390fdb8d7facd2a4c1687bd04a2e5c83b7c3ca01b6e86
 external-dns:
   chart: oci://registry.k8s.io/external-dns/charts/external-dns
   version: "1.24.0"

@@ -1,21 +1,28 @@
 ---
-# Product references for site qualification, not a certification or version probe.
-deploymentTarget: customer-sks
-reference:
-  cloudTower: '4.10'
-  sks: '1.6.0'
-  everoute: '3.6'
-  lbAdapter: '3.0.0'
-  sunmaoAI: '1.3'
-# Provisioned by the customer team before handing over application access.
-identityNamespace: networking-system
-# Only the customer workload Kubernetes API is a deployment interface.
+apiVersion: platform-ops/v1
+# Qualification inputs, not a claim that any cluster or storage vendor is certified.
+kubernetes:
+  reference: '1.37.4'
+  architectures: [amd64, arm64]
+  interfaces:
+    gateway: gateway.networking.k8s.io/v1
+    ingress: networking.k8s.io/v1
+    storage: storage.k8s.io/v1
+    snapshot: snapshot.storage.k8s.io/v1
+    networkPolicy: networking.k8s.io/v1
+    permissions: rbac.authorization.k8s.io/v1
+    accessReview: authorization.k8s.io/v1
+providers: [external, existing, managed]
+engines: [argocd, manual]
+presets:
+  # Roles not listed here are external. No application is implicitly enabled.
+  minimal: []
+  enterprise: []
+  self-hosted: [gateway, secret, policy, identity, database, recovery, observe, test]
 interfaces:
   routing: [gateway, ingress]
-  storage: [storage.k8s.io/v1, snapshot.storage.k8s.io/v1]
   inference: [GET /models, POST /chat/completions]
-standby:
-  network: [Calico, MetalLB, Contour]
-  storage: [ZBS CSI]
-  distribution: [SmartX Registry]
-  compute: [vendor-managed Kubernetes compute, standalone AI appliance]
+  storage: [StorageClass, VolumeSnapshotClass]
+  registry: [OCI, TLS]
+  identity: [OIDC]
+  objectStorage: [S3]

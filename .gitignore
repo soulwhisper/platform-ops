@@ -3,6 +3,7 @@
 site.yaml
 site.yml
 inference.yaml
+approved.git/
 *.lic
 *.pptx
 *.pdf
@@ -51,8 +52,14 @@ id_ed25519
 !/docs/design/core.md
 !/docs/design/architecture.md
 !/docs/design/networking.md
-!/docs/design/stage-2.md
-!/docs/design/shared-services.md
+!/docs/design/contracts.md
+!/docs/design/profiles.md
+!/docs/design/gitops.md
+!/docs/design/security.md
+!/docs/design/data-services.md
+!/docs/design/observability.md
+!/docs/design/ai-services.md
+!/docs/design/enterprise-alternatives.md
 !/docs/design/artifacts.md
 /docs/architecture/
 /docs/adr/

@@ -1,26 +1,25 @@
-# Deploy disconnected applications to SKS
+# Deploy to a disconnected Kubernetes cluster
 
-Use the [signed internal ZIP](../devops/bundle.md) from private Forgejo.
-Target **only the existing user-facing SKS workload cluster**. Obtain a
-scoped kubeconfig, site-approved registry, pull routing, CA trust, DNS and
-required application dependencies from the site owner. No node access or
-cluster installation is involved. Do not access Sunmao infrastructure or
-request its credentials. Only an authorized HTTPS model API may be consumed;
-installation does not require a live inference request. Leave cold fallback
-features inactive.
+Use the [signed private ZIP](../devops/bundle.md) for the approved site and
+existing workload cluster. Obtain scoped credentials, DNS, CA trust, registry
+routing and external service contracts from the site owner. The default Argo CD
+path also requires approved private Git access from the cluster, system Git
+on the deployment host and a private [review snapshot](argocd.md#publish-and-promote). The explicit
+manual path requires neither Git nor Argo CD. Neither path provisions nodes,
+networking, storage or inference infrastructure.
 
-Use an unprivileged Linux controller with the ZIP's CPU architecture, glibc,
-Bash, tar, gzip, coreutils, grep, cmp, flock, OpenSSH client, CA trust and
-system Python 3.10+ at `/usr/bin/python3`. Confirm the workload architectures
-separately with the SKS owner. Block public egress, including registry cache
-misses. Keep all working directories private.
+Use an unprivileged Linux controller matching the package architecture with
+glibc, Bash, tar, gzip, GNU coreutils, grep, diffutils, flock, an OpenSSH client,
+CA trust and system Python 3.10+ at `/usr/bin/python3`. Confirm the workload
+architectures separately. Deny public egress, including registry cache misses,
+and keep working directories private.
 
 ## Authenticate before extracting
 
-In a fresh deployment directory place the named ZIP and two sidecars. Obtain
-`/etc/platform-ops/allowed_signers` independently and check the version and
-expected package hash against the approved change record to prevent rollback
-or substitution with another signed site's package. In one Bash session:
+In a fresh deployment directory place the named ZIP and both sidecars. Obtain
+`/etc/platform-ops/allowed_signers` independently. Check the version, controller
+CPU and **both** SHA-256 values against the approved record to prevent rollback,
+site substitution or mixing public bases. In one Bash session:
 
 ```bash
 set -euo pipefail
@@ -36,49 +35,71 @@ ssh-keygen -Y verify -f /etc/platform-ops/allowed_signers -I platform-release \
 sha256sum -- "$zip" | cmp - "$zip.sha256"
 read -rp 'Approved site ZIP SHA-256: ' approved
 [[ $approved =~ ^[0-9a-f]{64}$ && $(cut -d' ' -f1 "$zip.sha256") == "$approved" ]]
+read -rp 'Approved public base ZIP SHA-256: ' base
+[[ $base =~ ^[0-9a-f]{64}$ ]]
 [[ ! -e $name && ! -L $name ]]
-python3 -I -m zipfile -e "$zip" .
+/usr/bin/python3 -I -m zipfile -e "$zip" .
 cd "$name"
-python3 -I scripts/offline/bundle.py verify "../$zip"
+/usr/bin/python3 -I scripts/offline/bundle.py verify "../$zip" --public-sha256 "$base"
 sha256sum --check --quiet checksums.sha256
 run() { bash scripts/offline/run.sh "$@"; }
 run just --list
-run jq '{public_sha256, controller_arch, workload_arches}' offline/manifest.json
+run jq '{public_release, public_sha256, mode, profiles, controller_arch, workload_arches}' offline/manifest.json
 ```
 
-Stop on any failure. Never overlay or move a prepared release. `run` verifies
-controller inputs on first use, prepares `.cache/controller/` with bundled
-Python and the offline wheel, and sets `PLATFORM_OFFLINE=1`. Use it for each
-command. Do not run `just charts` or connected CI tasks in the field.
+Stop on any failure. Never overlay or move a prepared release. A `selected`
+extension is a separate signed package: use its own approved filename in a
+fresh directory and require the same public base hash. Do not copy its files
+into the first package. A combined deployment requires a freshly built,
+reviewed and signed bundle.
 
-## Check the site and image inventory
+The launcher checks controller inputs on first use, prepares the pinned tools
+and offline Python environment under `.cache/controller/`, and sets
+`PLATFORM_OFFLINE=1`. Use `run` for every command. Do not run `just charts`,
+network-based installers or connected CI tasks in the field. If setup is
+interrupted, start from a fresh authenticated extraction.
 
-Use the approved private [application site](platform.md) outside the release.
-Keep `site.yaml`, its scoped `kubeconfig` and any credentials protected.
-Match `workloadArchitectures` to both the SKS scheduling scope and the signed
-lock, even if the controller uses another architecture. Compare the expected
-API endpoint and context independently before contacting the cluster.
+## Verify the site without writing to the cluster
+
+Use the approved [site directory](platform.md) outside the release. Protect
+`site.yaml`, `kubeconfig`, `argocd.token` and other private inputs. Check
+`target.architectures` against the actual scheduling scope and the lock. Confirm
+the expected server, context and namespace UID independently before any live
+request.
 
 ```bash
 read -rp 'Absolute approved site directory: ' site
 run kubectl --kubeconfig "$site/kubeconfig" config view --minify \
   -o jsonpath='{.current-context}{" "}{.clusters[0].cluster.server}{"\n"}'
+run just validate "$site"
+run just plan "$site"
+run just inventory "$site" > "$site/inventory.json"
+run check-inventory --exact < "$site/inventory.json"
 run just render --site "$site" > "$site/rendered.yaml"
-run just images "$site" > "$site/images.txt"
-run check-images < "$site/images.txt"
 ```
 
-Review the rendered resources and image destinations. An empty list fails
-`check-images`; for a resources-only change confirm the render contains no
-workloads. Check operator-created and injected images separately. Missing
-artifacts require a new approved package, not temporary Internet access.
+`check-inventory --exact` compares the whole normalized role-to-image map with
+the site inventory bound at collection. For an unbound portable kit it checks
+per-role coverage. `check-inventory` without `--exact` permits approved
+subsets, for example a manual release within one role. `check-images` accepts
+a **nonempty** newline-delimited image list and checks global coverage only.
+Review the rendered resources, destinations, operator-created and injected
+images separately. Packaging a profile is not permission to deploy it.
 
-## Import to a site-owned registry
+A minimal inventory can contain roles with no images, or be empty. If the plan
+reports `NO_CHANGES`, do not install, create empty Applications or prune
+resources. An empty image map needs no registry import. A missing role, CLI,
+architecture, digest or other dependency requires a new approved bundle, not
+temporary Internet access.
 
-Obtain explicit publishing approval for the target repositories and compare
-existing tags with `offline/manifest.json` before writing. Use immutable tags;
-stop on conflicts. Do not publish to vendor-managed registries. The example
-uses a temporary login and one HTTPS destination under site control:
+## Import images when required
+
+Review `offline/manifest.json` and `offline/profiles/<role>.json`. Import
+publishes **the entire locked image map**, not just the site's active roles.
+Obtain publishing approval for every target repository, compare existing tags
+against the lock and stop on conflicts. Require immutable tags. Do not publish
+to vendor-managed or unauthorized registries. Example using a temporary login
+for a site-owned HTTPS registry:
 
 ```bash
 (
@@ -90,42 +111,50 @@ uses a temporary login and one HTTPS destination under site control:
 )
 ```
 
-Upstream `docker.io/library/redis` maps to
-`registry.example.internal/docker.io/library/redis`. Images already naming
-the destination are published directly. To publish images naming a second
-site-owned host directly, log in there too and add `--internal git.example.internal`
-to `run import`. Hosts with explicit ports must be direct destinations, not
-repository prefixes. The importer copies complete OCI graphs, checks registry
-digests, preserves tags and assigns retention tags for digest-only references.
-After an interruption, reconcile tags and rerun the same approved import.
+`docker.io/library/redis` maps to
+`registry.example.internal/docker.io/library/redis`. Images already naming the
+destination are published directly. For a second site-owned direct destination,
+log in there too and add `--internal git.example.internal` to `run import`.
+Hosts with explicit ports must be direct destinations, not repository prefixes.
+The importer copies complete OCI graphs, checks registry digests, preserves
+tags and assigns retention tags for digest-only references. After interruption,
+reconcile tags before retrying the same approved import.
 
-Import does **not** rewrite manifests. Confirm SKS resolves original image
-names through the approved site mirror with the same prefix convention, or
-use reviewed direct internal references in the site render and collection.
-Verify pull credentials and CA trust separately. If neither route works, stop
-and coordinate with the SKS owner. Never change node configuration here.
+Import does **not** rewrite manifests. Confirm that the site resolves upstream
+names through the approved mirror with this prefix convention or use reviewed
+direct internal references in both the site render and collection. Verify pull
+credentials and CA trust separately. If neither route works, stop and coordinate
+with the cluster owner; do not change node configuration here.
 
-## Preflight and install
+## Promote with one owner
 
-Prepare approved namespaces, application Secrets and dependencies. Confirm
-the private site selects only approved profiles. Run preflight and review its
-result before applying; use the same site and release throughout.
+Prepare approved namespaces, referenced Secrets and external dependencies.
+Review the site plan, identity checks, grants and backup points with the owner.
+Use only the selected delivery engine:
 
-```bash
-run just preflight "$site"
-run just install "$site"
-```
+- **[Argo CD](argocd.md)** (default): reuse the approved instance. Only for an
+  explicitly authorized `managed` instance, follow the separate bootstrap
+  procedure using `run just bootstrap-argocd "$site"`. Provision private Git
+  trust and credentials independently. Run `run just export "$site" "$site/export"`
+  into a new directory, review and commit the exported files to the approved
+  private Git root, then pin `delivery.argocd.revision` to that full commit SHA.
+  Transfer the [read-only bare snapshot](argocd.md#publish-and-promote) for that
+  commit into `$site/approved.git`, preserving permissions and verifying its origin.
+  The runner checks all selected release trees locally before registration.
+  Run `run just preflight "$site"` and review the result before
+  `run just install "$site"`. Review and promote in dependency order; do not
+  enable automatic pruning or accept an unreviewed revision override.
+- **[Manual](manual.md)**: require `delivery.engine: manual` and confirmed
+  Helm ownership. Preflight the exact selection, for example
+  `run just preflight "$site" policy`, then, if approved,
+  `run just manual "$site" policy`. Do not use this to take over Argo CD
+  resources during an outage. Follow the [takeover procedure](../runbooks/manual-takeover.md).
 
-Check each affected namespace with the scoped account:
-
-```bash
-read -rp 'Application namespace: ' namespace
-run kubectl --kubeconfig "$site/kubeconfig" -n "$namespace" get pods -o wide
-run kubectl --kubeconfig "$site/kubeconfig" -n "$namespace" get events --field-selector type=Warning
-```
-
-Accept only after a rehearsal with empty caches and public egress denied:
-expected workloads ready on the approved architectures, correct image digests,
-no unresolved pulls, application endpoints reachable and no public fetches.
-On failure stop, preserve diagnostics and use the approved application recovery
-plan and matched backups. Switching ZIPs does not undo CRD or data migrations.
+Use `run just status "$site"` and `run just accept "$site"` to collect evidence.
+Check readiness, image digests, namespace events, service contracts and expected
+access with empty caches and public egress denied. Obtain the equivalent results
+from external test owners; skipped or unauthorized checks are not passes. Do not
+initiate active tests, model requests or recovery drills without their own
+approval. On failure stop, preserve diagnostics and use the approved
+[recovery plan](../runbooks/upgrade-rollback.md) with matched backups. Changing
+ZIPs does not undo ownership changes, CRDs or data migrations.

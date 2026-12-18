@@ -1,0 +1,11 @@
+---
+volsync:
+  namespace: storage-system
+  values:
+    metrics: {disableAuth: false}
+application-backup:
+  namespace: servitor-apps
+  chart: resources
+  binding: true
+  site: true
+  needs: [volsync]
