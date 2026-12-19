@@ -1,7 +1,7 @@
 ---
 authentik:
   chart: oci://ghcr.io/goauthentik/helm-charts/authentik
-  version: "2026.11.0"
+  version: "2026.11.1"
   sha256: 7717d892931d6fa94026e5b175efdfed37c502a5edacd9854d503eb0326ef360
 blackbox-exporter:
   chart: oci://ghcr.io/prometheus-community/charts/prometheus-blackbox-exporter
