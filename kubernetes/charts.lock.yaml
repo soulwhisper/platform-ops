@@ -33,7 +33,7 @@ kgateway:
   sha256: 7d12cb3e35884982f17cfc568486a0bbb54ba475482808e7d770d779ae833541
 kgateway-crds:
   chart: oci://ghcr.io/kgateway-dev/charts/kgateway-crds
-  version: "v2.5.2"
+  version: "v2.5.3"
   sha256: f013c8bd103d74e7dfa7cf9461cae2dbf106e40572610c7c7f0320e5ddd14f3e
 kube-state-metrics:
   chart: oci://ghcr.io/prometheus-community/charts/kube-state-metrics
