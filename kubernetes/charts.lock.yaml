@@ -73,7 +73,7 @@ reloader:
   sha256: 11ff5a65b78c1d2a420f6e3f6e6861b8d6c8a241ba03b1572b06c1d5aecc09d0
 silence-operator:
   chart: oci://gsoci.azurecr.io/charts/giantswarm/silence-operator
-  version: "0.22.0"
+  version: "0.23.0"
   sha256: b43a440e0bf5dc2bdb30125065b516bf54752e7f6f497e5961aca3be9912a2d8
 smartctl-exporter:
   chart: oci://ghcr.io/prometheus-community/charts/prometheus-smartctl-exporter
