@@ -2,7 +2,7 @@ set quiet
 set shell := ['bash', '-euo', 'pipefail', '-c']
 
 offline := env('PLATFORM_OFFLINE', '0')
-python := if offline == '1' { 'python3' } else { 'uv run --no-project --python 3.14 --with pyyaml==6.0.3 --with fastjsonschema==2.21.2 python' }
+python := if offline == '1' { 'python3' } else { 'uv run --no-project --python 3.14 --with pyyaml==6.0.5 --with fastjsonschema==2.21.2 python' }
 platform := python + ' kubernetes/releases.py'
 
 [private]
