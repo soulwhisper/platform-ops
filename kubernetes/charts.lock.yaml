@@ -49,7 +49,7 @@ langfuse:
   sha256: b199fb7bffdd3ad875cbd5b68c045213ecd37031c1697816fc9cf5020c0f3c67
 multica:
   chart: oci://ghcr.io/multica-ai/charts/multica
-  version: "0.16.0"
+  version: "0.17.0"
   sha256: f7b8272d298b9cce12302d5a2158126b9e6b753620714c96ef10f6456f9c5c45
 node-exporter:
   chart: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
