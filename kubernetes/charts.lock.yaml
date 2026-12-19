@@ -53,7 +53,7 @@ multica:
   sha256: f7b8272d298b9cce12302d5a2158126b9e6b753620714c96ef10f6456f9c5c45
 node-exporter:
   chart: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
-  version: "6.0.0"
+  version: "6.0.1"
   sha256: 9e5f54b9e5cd8ff8938a3b46fb10f972f6e384aaf83668d4970bf3ee3d025e87
 opentelemetry-collector:
   chart: https://github.com/open-telemetry/opentelemetry-helm-charts/releases/download/opentelemetry-collector-0.185.0/opentelemetry-collector-0.185.0.tgz
